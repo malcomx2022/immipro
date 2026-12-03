@@ -44,6 +44,7 @@ import { SMTPServer } from "smtp-server";
 import { demarrerUnFauxStockage } from "../faux-stockage";
 import { codeDuCourrier } from "./courrier";
 import { environnementDuBanc } from "./environnement";
+import { SQL_REVUE_SIMULEE, parametresDeLaRevueSimulee } from "./revue-simulee";
 import { ProcessusDuBanc, verifierPortDisponible } from "./processus";
 
 const arg = (nom: string, defaut: string) => {
@@ -281,6 +282,28 @@ async function demarrer(): Promise<void> {
     );
   }
   console.log(`  Mot de passe des comptes de démonstration : ${motDePasse}`);
+
+  // S.226 — la graine garde ses dates réelles de revue (INV-8) ; la base
+  // jetable seule repousse une revue échue, sans toucher la vérification.
+  {
+    const client = new Client({ connectionString: cible.toString() });
+    await client.connect();
+    try {
+      const parametres = parametresDeLaRevueSimulee(new Date());
+      const { rows } = await client.query<{ countryCode: string; visaType: string; version: number }>(
+        SQL_REVUE_SIMULEE,
+        parametres,
+      );
+      const [echeance] = parametres;
+      for (const r of rows) {
+        console.log(
+          `  ↻ revue simulée par le banc : ${r.countryCode}/${r.visaType} v${r.version} → ${echeance} (vérification de la graine inchangée)`,
+        );
+      }
+    } finally {
+      await client.end();
+    }
+  }
 
   /* ── L'application et le worker ──────────────────────────────────── */
   etape("Application et worker");
