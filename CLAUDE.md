@@ -77,6 +77,19 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.225 — audit : `cross-spawn` et `effect` mis à jour — 03/12/2026
+
+Lot dédié demandé par le responsable : #366 (S.224) échouait au seul
+`check:audit`. `cross-spawn` < 7.1.0 (critique, GHSA-ghv9-86vm-4v8m, via
+`eslint` et `prisma`) passe à 7.1.2 par le verrou ; `effect` ≤ 3.22.0
+(élevée, GHSA-7589-6fvf-x4pw), épinglé en 3.20.0 par `@prisma/config`,
+passe à 3.22.6 par une surcharge **racine** de `overrides` (l'imbriquée
+sous `prisma` n'est pas appliquée). Même correction dans
+`docker/prisma-cli`. Aucune exception ajoutée : D-35 reste seule. Éprouvé
+par `prisma generate`, `validate`, `smoke:migrations`, `check`, `build`.
+Retirer la surcharge quand `prisma` n'épingle plus une `effect`
+vulnérable. Lire le registre, entrée S.225.
+
 ### S.223 — « Rédiger une pièce » seulement s'il y a quoi rédiger — 06/11/2026
 
 Relevé en production par le responsable : sur Suisse études, R-01 montrait

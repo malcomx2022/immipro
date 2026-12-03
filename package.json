@@ -119,6 +119,7 @@
   "overrides": {
     "prisma": {
       "mysql2": "^3.24.5"
-    }
+    },
+    "effect": "3.22.6"
   }
 }

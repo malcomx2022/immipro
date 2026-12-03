@@ -14136,3 +14136,35 @@ Aucun code applicatif, schéma ni service touché ; aucun préalable levé.
 
 Code, tests et reste : [suivi L5, § S.213](../revue/lot-l5-vertex-2026-10-28.md).
 Aucun préalable levé ; L5 reste ouvert.
+
+## S.225 — audit : `cross-spawn` et `effect` mis à jour, sans exception
+
+03/12/2026, lot dédié demandé par le responsable. Base : `main`
+`ac27c3a`. Constat sur #366 (S.224) : tous les tests passent, mais
+`npm run check:audit` échoue sur deux avis publiés depuis la dernière
+porte verte, portés par des dépendances et non par le code du lot.
+
+- `cross-spawn` < 7.1.0, **critique**, GHSA-ghv9-86vm-4v8m ; chemins
+  `eslint` et `prisma › @prisma/dev › foreground-child`. Les plages
+  déclarées acceptent la 7.1.2 : mise à jour par le seul verrou
+  (`npm update cross-spawn`).
+- `effect` ≤ 3.22.0, **élevée**, GHSA-7589-6fvf-x4pw ; chemin
+  `prisma › @prisma/config`, qui épingle exactement la 3.20.0 dans toutes
+  les versions 7.x jusqu'à la 7.10.1. Surcharge `"effect": "3.22.6"` au
+  niveau racine de `overrides` : la surcharge imbriquée sous `prisma`
+  n'est pas appliquée par npm sur une dépendance épinglée. Même mineure
+  3.x, aucune API retirée.
+
+Décision du responsable : mettre à jour plutôt qu'ajouter une exception
+(le registre `audit-exceptions.json` garde la seule D-35). L'image
+`docker/prisma-cli`, qui applique les migrations en production, porte les
+mêmes versions et reçoit la même correction.
+
+Preuves locales : `npm ls` (cross-spawn 7.1.2, effect 3.22.6 partout),
+`prisma generate`, `prisma validate`, `smoke:migrations` sur PostgreSQL
+jetable (base reconstruite, garde-fous tenus), `npm run check`
+(224 fichiers, 4 448 tests), `check:copy`, `check:audit` (aucune élevée ni
+critique sans motif), `build`. À retirer : la surcharge `effect`, dès
+qu'une version de `prisma` cesse d'épingler une `effect` vulnérable.
+
+Aucun code applicatif, schéma ni service touché ; aucun préalable levé.
