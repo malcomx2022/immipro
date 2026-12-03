@@ -14168,3 +14168,44 @@ critique sans motif), `build`. À retirer : la surcharge `effect`, dès
 qu'une version de `prisma` cesse d'épingler une `effect` vulnérable.
 
 Aucun code applicatif, schéma ni service touché ; aucun préalable levé.
+
+## S.226 — le banc simule la revue échue, la graine garde ses dates
+
+03/12/2026, lot dédié demandé par le responsable. Base : `main`
+`ac27c3a`, empilée sur la branche de S.225 (#367) : chaque lot a besoin de
+l'autre pour une porte verte (audit d'un côté, photographies de l'autre).
+
+Constat sur la porte de #367 : dix-huit scénarios de `test:photos` sur 84
+échouaient, dans les six profils, tous sur `/destinations` (aucune photo),
+`/destinations/pays-bas` et `/destinations/suisse` (404). La graine
+`prisma/seed/visa-rules.data.ts` porte les dates réelles de revue : NL au
+01/12/2026, CH au 15/11/2026. Depuis le 02/12, le filtre candidat
+(`filtrePourCandidat`, RG-14.1) retire ces fiches dans tout banc neuf,
+comme il l'a fait en production le 03/12. `main` aurait échoué de même.
+
+**Décision du responsable, 03/12/2026** : revue relative au seul banc. La
+graine ne change pas (INV-8). Après elle, `scripts/recette/banc.mts`
+applique `SQL_REVUE_SIMULEE` à sa base jetable : seules les fiches
+`PUBLISHED` dont la revue est passée reçoivent une revue à quinze jours du
+jour civil, journalisée « revue simulée par le banc ». `verifiedAt`,
+`verifiedBy`, `status` et `effectiveTo` restent intacts : le banc ne
+simule aucune vérification, et la fin prévue de C-13 n'est pas prolongée.
+
+Quinze jours et non soixante : la fiche doit rester à la fois montrée au
+candidat et dans la file B-01, dont l'horizon est de trente jours
+(`HORIZON_VEILLE_JOURS`). À soixante, le parcours « veille : écart sans
+note refusé » ne trouvait plus la fiche CH dans la file (essai local).
+
+Preuves : rouge reproduit en local sans la correction (Chromium 1 440 :
+trois scénarios destinations, 404 et zéro photo, comme en CI), puis vert
+avec elle : `test:photos` 28/28 et `test:parcours` 76/76 en Chromium 390 et
+1 440 ; Firefox et WebKit laissés à la porte. Six tests unitaires
+(`tests/recette-revue-simulee.test.ts`) : date, filtre candidat, horizon de
+veille, requête bornée aux seules colonnes permises, graine inchangée,
+ordre dans le banc. `npm run check` : 225 fichiers, 4 454 tests.
+
+Reste : les fumées posent leurs propres revues au 01/01/2027 et le banc ne
+prolonge pas `effectiveTo` : sans versions NL 2027 publiées dans la graine,
+les destinations néerlandaises disparaîtront des bancs le 01/01/2027 comme
+de la production (C-13). Aucun code applicatif, schéma ni service touché ;
+aucun préalable levé.

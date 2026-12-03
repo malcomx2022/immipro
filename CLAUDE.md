@@ -77,6 +77,21 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.226 — le banc simule la revue échue, la graine garde ses dates — 03/12/2026
+
+Lot dédié demandé par le responsable, empilé sur S.225 (chacun rend la
+porte de l'autre verte). Depuis le 02/12, la graine (revues NL au 01/12,
+CH au 15/11) faisait disparaître NL et CH de tout banc neuf : dix-huit
+scénarios de `test:photos` en 404 sur #367. Décision du 03/12 : la graine
+garde ses dates réelles (INV-8) ; `banc.mts` applique à sa seule base
+jetable `SQL_REVUE_SIMULEE` (`scripts/recette/revue-simulee.ts`) : fiches
+`PUBLISHED` à revue échue, revue à quinze jours, sans toucher
+`verifiedAt`, `status` ni `effectiveTo`. Quinze jours, sous l'horizon B-01
+de trente : à soixante, le parcours de veille perdait la fiche CH. Ne pas
+réécrire les dates de la graine pour faire passer un test. C-13 reste :
+sans versions NL 2027, les bancs perdent NL le 01/01/2027. Lire le
+registre, entrée S.226.
+
 ### S.225 — audit : `cross-spawn` et `effect` mis à jour — 03/12/2026
 
 Lot dédié demandé par le responsable : #366 (S.224) échouait au seul
