@@ -1208,3 +1208,42 @@ boucle en Firefox 390 en local, puis le parcours complet. Chromium 390 et
 **Reste.** R-O03 a échoué une fois en local en firefox-1440, sur
 `page.reload` (`NS_BINDING_ABORTED`) : c'est un autre défaut, non relevé en
 CI, et il n'est pas traité ici.
+
+## 30. S.224 — le relevé de veille accepte l'identifiant d'une fiche v1 — 03/12/2026
+
+Relevé en production par le responsable le 03/12. Les cinq fiches sont
+repassées en brouillon par l'échéance de relecture (RG-14.1, quatre au
+01/12, une au 15/11). Plus aucune destination n'est publiée. Le relevé
+« À jour » de la fiche Pays-Bas études, consigné depuis B-01 après
+vérification de la source `ind.nl` (montants 2026 inchangés), est refusé
+deux fois avec « Identifiant attendu ». Rien n'est écrit.
+
+**Cause.** `PUT /api/admin/veille` validait l'identifiant de la fiche par
+`z.guid()`. Or les quatre fiches v1 de la graine portent un identifiant
+lisible (`rule_nl_etudes_mvv_vvr_v1`, `rule_nl_emploi_kennismigrant_v1`,
+`rule_ch_etudes_permis_b_v1`, `rule_ae_etudes_residence_etudiante_v1`) ; la
+colonne `VisaRule.id` est un `String`. Seule la v2 emploi a un UUID. Tout
+relevé sur une v1 était donc refusé avant même d'atteindre le serveur.
+C'est le défaut corrigé le 02/10 pour l'ouverture d'un dossier
+(`api/dossiers/route.ts`).
+
+**Correction.** La route accepte une chaîne non vide d'au plus 64
+caractères. L'existence et l'état de la fiche restent vérifiés par
+`consignerLeReleve` (« introuvable », « état incompatible »). Les
+identifiants v1 ne sont pas migrés : les dossiers ouverts les référencent
+(`Application.visaRuleId`, INV-3), le journal aussi. Aucune autre route
+n'impose un UUID à un identifiant de fiche.
+
+**Preuves.** `tests/routes-ecritures.test.ts` : un test rouge sur le code
+d'avant (identifiant v1 accepté, vide, blanc et trop long refusés), puis
+67/67. Porte unitaire : 224 fichiers, 4 449 tests.
+
+**Constat associé, sans code.** Aucune fiche de la graine ne porte une
+pièce rédigeable par entretien guidé : la seule pièce « à rédiger » est le
+CV et plan d'études suisse, sans entretien (S.218, S.223). La lecture de
+rédaction attendue en S.220 ne peut donc pas être relevée en production
+tant qu'une destination n'exige pas, selon sa source officielle, une
+lettre de motivation, un projet d'études, une intention de retour ou une
+prise en charge. Ajouter une telle pièce est une décision de contenu du
+responsable (INV-8), pas un correctif.
+
