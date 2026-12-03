@@ -14209,3 +14209,14 @@ prolonge pas `effectiveTo` : sans versions NL 2027 publiées dans la graine,
 les destinations néerlandaises disparaîtront des bancs le 01/01/2027 comme
 de la production (C-13). Aucun code applicatif, schéma ni service touché ;
 aucun préalable levé.
+
+**Complément S.226, porte de #368 (03/12).** Photographies 84/84 et
+parcours 228/228 passent, six profils. La porte s'arrête ensuite sur
+`smoke:publication` : « et la fiche sort de la file, sa relecture étant
+faite ». Le scénario consigne « à jour » le 20/09/2026 (échéance à 90 jours,
+le 19/12), puis lisait la file B-01 au jour réel ; depuis le 19/11, le 19/12
+tombe sous l'horizon de trente jours et la fiche y restait. La lecture se
+fait désormais à l'heure du relevé (`fichesSuivies(instant)`), l'horloge du
+scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
+la porte passent en local. Aucune attente changée, aucune date réelle
+réécrite.

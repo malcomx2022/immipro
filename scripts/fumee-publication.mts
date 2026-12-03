@@ -2130,8 +2130,12 @@ try {
       final !== null && final.injoignable === undefined,
       "la source répond de nouveau : plus d'incident",
     );
+    // La file se lit à l'heure du relevé, celle du scénario (S.226) : lue
+    // au jour réel, l'échéance posée (20/09 + 90 j = 19/12) tombe depuis
+    // le 19/11 sous l'horizon de trente jours, et la fiche y restait.
     verifier(
-      (await fichesSuivies()).find((f) => f.id === fiche.id) === undefined,
+      (await fichesSuivies(new Date(t0.getTime() + 180_000))).find((f) => f.id === fiche.id) ===
+        undefined,
       "et la fiche sort de la file, sa relecture étant faite",
     );
 

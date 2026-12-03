@@ -89,8 +89,9 @@ jetable `SQL_REVUE_SIMULEE` (`scripts/recette/revue-simulee.ts`) : fiches
 `verifiedAt`, `status` ni `effectiveTo`. Quinze jours, sous l'horizon B-01
 de trente : à soixante, le parcours de veille perdait la fiche CH. Ne pas
 réécrire les dates de la graine pour faire passer un test. C-13 reste :
-sans versions NL 2027, les bancs perdent NL le 01/01/2027. Lire le
-registre, entrée S.226.
+sans versions NL 2027, les bancs perdent NL le 01/01/2027. Même lot :
+`smoke:publication` lit la file B-01 à l'heure de son relevé, pas au jour
+réel (échue depuis le 19/11). Lire le registre, entrée S.226.
 
 ### S.225 — audit : `cross-spawn` et `effect` mis à jour — 03/12/2026
 
