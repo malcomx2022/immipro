@@ -77,6 +77,35 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.226 — le banc simule la revue échue, la graine garde ses dates — 03/12/2026
+
+Lot dédié demandé par le responsable, empilé sur S.225 (chacun rend la
+porte de l'autre verte). Depuis le 02/12, la graine (revues NL au 01/12,
+CH au 15/11) faisait disparaître NL et CH de tout banc neuf : dix-huit
+scénarios de `test:photos` en 404 sur #367. Décision du 03/12 : la graine
+garde ses dates réelles (INV-8) ; `banc.mts` applique à sa seule base
+jetable `SQL_REVUE_SIMULEE` (`scripts/recette/revue-simulee.ts`) : fiches
+`PUBLISHED` à revue échue, revue à quinze jours, sans toucher
+`verifiedAt`, `status` ni `effectiveTo`. Quinze jours, sous l'horizon B-01
+de trente : à soixante, le parcours de veille perdait la fiche CH. Ne pas
+réécrire les dates de la graine pour faire passer un test. C-13 reste :
+sans versions NL 2027, les bancs perdent NL le 01/01/2027. Même lot :
+`smoke:publication` lit la file B-01 à l'heure de son relevé, pas au jour
+réel (échue depuis le 19/11). Lire le registre, entrée S.226.
+
+### S.225 — audit : `cross-spawn` et `effect` mis à jour — 03/12/2026
+
+Lot dédié demandé par le responsable : #366 (S.224) échouait au seul
+`check:audit`. `cross-spawn` < 7.1.0 (critique, GHSA-ghv9-86vm-4v8m, via
+`eslint` et `prisma`) passe à 7.1.2 par le verrou ; `effect` ≤ 3.22.0
+(élevée, GHSA-7589-6fvf-x4pw), épinglé en 3.20.0 par `@prisma/config`,
+passe à 3.22.6 par une surcharge **racine** de `overrides` (l'imbriquée
+sous `prisma` n'est pas appliquée). Même correction dans
+`docker/prisma-cli`. Aucune exception ajoutée : D-35 reste seule. Éprouvé
+par `prisma generate`, `validate`, `smoke:migrations`, `check`, `build`.
+Retirer la surcharge quand `prisma` n'épingle plus une `effect`
+vulnérable. Lire le registre, entrée S.225.
+
 ### S.224 — le relevé de veille accepte l'identifiant d'une fiche v1 — 03/12/2026
 
 Relevé en production par le responsable : les cinq fiches repassées en
