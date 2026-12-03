@@ -63,7 +63,17 @@ export const PUT = route({
   acces: "veilleur",
   limite: "sensible",
   corps: z.object({
-    id: z.guid(),
+    /**
+     * L'identifiant de la fiche, tel que B-01 le reçoit — S.224.
+     *
+     * Pas un UUID : les fiches v1 de la graine portent un identifiant
+     * lisible (`rule_nl_etudes_mvv_vvr_v1`), et la colonne est un simple
+     * `String`. `z.guid()` refusait tout relevé sur elles (« Identifiant
+     * attendu », production, 03/12), le même défaut que l'ouverture d'un
+     * dossier corrigée le 02/10. L'existence de la fiche et son état sont
+     * vérifiés par `consignerLeReleve`, qui refuse une fiche introuvable.
+     */
+    id: z.string().trim().min(1).max(64),
     /**
      * Ce que le veilleur a trouvé — WF-14 étape 2.
      *

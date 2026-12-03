@@ -106,6 +106,19 @@ par `prisma generate`, `validate`, `smoke:migrations`, `check`, `build`.
 Retirer la surcharge quand `prisma` n'épingle plus une `effect`
 vulnérable. Lire le registre, entrée S.225.
 
+### S.224 — le relevé de veille accepte l'identifiant d'une fiche v1 — 03/12/2026
+
+Relevé en production par le responsable : les cinq fiches repassées en
+brouillon (RG-14.1, relecture au 01/12), le relevé « À jour » de B-01 était
+refusé (« Identifiant attendu »). `PUT /api/admin/veille` exigeait un UUID ;
+les fiches v1 de la graine ont des identifiants lisibles
+(`rule_nl_etudes_mvv_vvr_v1`). La route accepte une chaîne bornée,
+`consignerLeReleve` vérifie l'existence. Ne pas migrer les identifiants
+v1 (dossiers figés, journal) ; ne pas réimposer `z.guid()` à un
+identifiant de fiche. Aucune fiche de la graine n'a de pièce à entretien
+guidé : la rédaction n'est pas relevable en production sans décision de
+contenu. Lire [la revue, § 30](docs/revue/revue-tests-2026-10-22.md).
+
 ### S.223 — « Rédiger une pièce » seulement s'il y a quoi rédiger — 06/11/2026
 
 Relevé en production par le responsable : sur Suisse études, R-01 montrait

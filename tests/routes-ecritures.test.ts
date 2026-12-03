@@ -587,6 +587,21 @@ describe("WF-14 — relevé de veille", () => {
     expect(corpsAccepte(NOM, { id, note: "x".repeat(501) })).toBe(false);
   });
 
+  /**
+   * S.224 — les fiches v1 de la graine portent un identifiant lisible
+   * (`rule_nl_etudes_mvv_vvr_v1`), pas un UUID : la colonne est un simple
+   * `String`. Exiger un UUID refusait tout relevé sur elles (« Identifiant
+   * attendu »), en production le 03/12. C'est `consignerLeReleve` qui
+   * vérifie que la fiche existe.
+   */
+  it("accepte l'identifiant d'une fiche v1 de la graine, borné", () => {
+    expect(corpsAccepte(NOM, { id: "rule_nl_etudes_mvv_vvr_v1" })).toBe(true);
+    expect(corpsAccepte(NOM, { id: "rule_ch_etudes_permis_b_v1", conclusion: "A_JOUR" })).toBe(true);
+    expect(corpsAccepte(NOM, { id: "" })).toBe(false);
+    expect(corpsAccepte(NOM, { id: "   " })).toBe(false);
+    expect(corpsAccepte(NOM, { id: "x".repeat(65) })).toBe(false);
+  });
+
   it("sans conclusion, le relevé vaut « à jour » et porte le veilleur", async () => {
     const veilleur = { id: "veilleur-1", role: "VEILLEUR" };
     await definition(NOM).traiter({ corps: { id }, acteur: veilleur });
