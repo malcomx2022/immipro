@@ -46,6 +46,7 @@ describe("finsSansRelais", () => {
       finPrevue: "2026-12-31",
       joursRestants: 64,
       brouillonSuivant: null,
+      programmeeLe: null,
     });
   });
 
@@ -120,7 +121,7 @@ describe("ce que lit le veilleur", () => {
     );
     expect(suiteFinPrevue(apres!)).toMatch(/^La procédure ne s'affiche plus chez le candidat depuis cette date\./u);
     expect(suiteFinPrevue(avecBrouillon!)).toContain(
-      "Le brouillon de la version 2 attend : relis-le sur la source officielle, puis publie-le.",
+      "Le brouillon de la version 2 attend : relis-le sur la source officielle, puis publie-le ou programme sa publication au lendemain de cette date.",
     );
   });
 

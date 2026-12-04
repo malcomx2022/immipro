@@ -22,6 +22,7 @@ import { analyserUnePiece } from "./analyse";
 import { balayerUnePiece } from "./balayage";
 import { reprendreLesAnalysesEnAttente, reprendreLesQuarantaines } from "./quarantaine";
 import { propagerSansRecouvrement, doitRejouer, reprendreLesDivergences } from "./divergence";
+import { publierLesProgrammations } from "@/server/regles/programmation";
 import {
   traiterLesBrouillonsInactifs,
   doitRejouer as doitRejouerLInactivite,
@@ -210,6 +211,17 @@ async function main() {
     }
   });
 
+  await boss.work(JOBS.PUBLICATION_PROGRAMMEE, async () => {
+    const bilan = await publierLesProgrammations();
+    // Silencieuse les heures où rien n'est dû.
+    if (bilan.dues > 0) console.info("[publication-programmee]", bilan);
+    // Une panne laisse la programmation en place : la passe suivante la
+    // reprend. Lever ici marque le job en échec pour l'exploitation.
+    if (bilan.incidents.length > 0) {
+      throw new Error(`Publications programmées non faites : ${bilan.incidents.join(" | ")}`);
+    }
+  });
+
   await boss.work(JOBS.BROUILLONS_INACTIFS, async () => {
     const bilan = await traiterLesBrouillonsInactifs();
     console.info("[inactivite]", bilan);
@@ -355,6 +367,18 @@ async function main() {
     critique part par courrier.
   */
   await boss.schedule(JOBS.REPRISE_DIVERGENCE, "25 * * * *");
+
+  /*
+    Les publications programmées, à chaque heure pile — S.227, C-13.
+
+    À minute zéro, et non décalée comme les autres passes : la version
+    qu'elles remplacent porte souvent sa fin prévue la veille, et le
+    filtre candidat la retire à minuit UTC. Chaque minute de retard est
+    une minute sans la destination ; à l'heure pile, l'écart est celui de
+    la passe elle-même. Les heures suivantes rattrapent un worker arrêté
+    à minuit.
+  */
+  await boss.schedule(JOBS.PUBLICATION_PROGRAMMEE, "0 * * * *");
 
   // Et une fois tout de suite : attendre l'heure ronde laisserait
   // l'instance sans constat pendant jusqu'à soixante minutes après un

@@ -38,6 +38,9 @@ import { jourEnFrancais } from "@/domain/format/moment";
 import { formatMontant } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { CHAMP_CONTROLE } from "@/components/ui/champ";
+import { Input } from "@/components/ui/Input";
+import { RadioGroup } from "@/components/ui/RadioGroup";
+import { dateProposee, jourLisible, verifierLaDate } from "@/domain/rules/programmation";
 
 /**
  * B-02 — Édition d'une règle versionnée. WF-14, INV-3, INV-8.
@@ -93,6 +96,13 @@ import { CHAMP_CONTROLE } from "@/components/ui/champ";
  * l'enregistrement est refusé, rien n'est publié et le refus s'affiche ;
  * s'il passe et que la publication échoue, le texte est enregistré et
  * l'écran le dit, parce que c'est ce qui s'est produit.
+ *
+ * **Publier un jour donné (S.227, C-13).** « Dès maintenant » publie au
+ * clic ; « Le … » programme la publication, que la passe horaire du worker
+ * fera ce jour-là avec les mêmes contrôles. La date proposée est le
+ * lendemain de la fin prévue de la version en vigueur : le jour où le
+ * candidat cesserait de la voir. Une programmation existante se lit et
+ * s'annule ici ; tout enregistrement qui modifie le brouillon la lève.
  */
 export interface EditionRegleProps {
   id: string;
@@ -115,6 +125,12 @@ export interface EditionRegleProps {
   brouillonExistant: boolean;
   /** Le numéro que l'enregistrement écrira, annoncé avant le clic. */
   versionAEcrire: number;
+  /** Jour UTC de la lecture, ISO court — S.227. */
+  aujourdhui: string;
+  /** Fin prévue de la version en vigueur, ISO court, ou nulle. */
+  finPrevue: string | null;
+  /** La publication programmée du brouillon, s'il y en a une. */
+  programmation: { le: string; par: string; motif: string } | null;
 }
 
 export function EditionRegle({
@@ -127,6 +143,9 @@ export function EditionRegle({
   peutPublier: habiliteAPublier,
   brouillonExistant,
   versionAEcrire,
+  aujourdhui,
+  finPrevue,
+  programmation,
 }: EditionRegleProps) {
   const router = useRouter();
   const [textes, setTextes] = useState<Record<ChampCandidat, string>>({
@@ -142,10 +161,21 @@ export function EditionRegle({
     ),
   );
   const [motif, setMotif] = useState("");
-  const [envoi, setEnvoi] = useState<"" | "brouillon" | "publication">("");
+  const [envoi, setEnvoi] = useState<"" | "brouillon" | "publication" | "annulation">("");
   const [echec, setEchec] = useState<EchecCandidat | null>(null);
   /** Ce qui s'est réellement produit, et rien d'autre. */
-  const [fait, setFait] = useState<null | "enregistre" | "publie">(null);
+  const [fait, setFait] = useState<
+    null | "enregistre" | "publie" | "programme" | "annule"
+  >(null);
+  /** S.227 : publier au clic, ou programmer un jour donné. */
+  const [quand, setQuand] = useState<"maintenant" | "programmee">("maintenant");
+  const [le, setLe] = useState(
+    () => programmation?.le ?? dateProposee(finPrevue, aujourdhui) ?? "",
+  );
+  /** Le jour réellement programmé par le serveur, pour la confirmation. */
+  const [programmeLe, setProgrammeLe] = useState<string | null>(null);
+  /** Un enregistrement a levé la programmation existante. */
+  const [levee, setLevee] = useState(false);
   // La propagation part à la reprise horaire plutôt que tout de suite (M8).
   const [differee, setDifferee] = useState(false);
 
@@ -159,8 +189,20 @@ export function EditionRegle({
   );
   const seuilsLisibles = Object.keys(erreursDeSeuil).length === 0;
   const seuils = seuilsModifies(brouillon.conditions, saisies);
+  /*
+    La date se vérifie avant le clic avec la même fonction que le serveur.
+    La relecture qui compte est celle du brouillon : sans brouillon, celle
+    de la version en vigueur, que l'ouverture recopie.
+  */
+  const dateLue =
+    quand === "programmee" ? verifierLaDate(le, aujourdhui, brouillon.prochaineRelecture) : null;
+  const dateRecevable = dateLue === null || dateLue.ok;
   const peutPublier =
-    textesRecevables && seuilsLisibles && motif.trim().length > 0 && habiliteAPublier;
+    textesRecevables &&
+    seuilsLisibles &&
+    motif.trim().length > 0 &&
+    habiliteAPublier &&
+    dateRecevable;
 
   /** Le corps de la branche `textes` : ce que l'écran édite, et rien de plus. */
   const corpsDesTextes = {
@@ -177,18 +219,23 @@ export function EditionRegle({
    * suivante, qui n'est pas celle de l'adresse. Publier `id` mettrait alors
    * en vigueur la version qu'on vient de quitter.
    */
-  async function enregistrer(): Promise<string | null> {
+  async function enregistrer(): Promise<{ id: string; programmationLevee: boolean } | null> {
     setEchec(null);
     setFait(null);
-    const resultat = await appeler<{ id: string; version: number }>(
-      `/api/admin/regles/${id}`,
-      { methode: "PUT", corps: corpsDesTextes },
-    );
+    setLevee(false);
+    const resultat = await appeler<{
+      id: string;
+      version: number;
+      programmationLevee?: boolean;
+    }>(`/api/admin/regles/${id}`, { methode: "PUT", corps: corpsDesTextes });
     if (!resultat.ok) {
       setEchec(resultat.echec);
       return null;
     }
-    return resultat.donnees.id;
+    return {
+      id: resultat.donnees.id,
+      programmationLevee: resultat.donnees.programmationLevee === true,
+    };
   }
 
   async function enregistrerLeBrouillon() {
@@ -196,7 +243,48 @@ export function EditionRegle({
     const ecrite = await enregistrer();
     setEnvoi("");
     if (!ecrite) return;
+    setLevee(ecrite.programmationLevee);
     setFait("enregistre");
+    router.refresh();
+  }
+
+  /** S.227 : enregistre, puis programme la publication au jour choisi. */
+  async function programmer() {
+    setEnvoi("publication");
+    const ecrite = await enregistrer();
+    if (!ecrite) {
+      setEnvoi("");
+      return;
+    }
+    const resultat = await appeler<{ programmee: string; le: string }>(
+      `/api/admin/regles/${ecrite.id}`,
+      { corps: { motif, le } },
+    );
+    setEnvoi("");
+    if (!resultat.ok) {
+      setFait("enregistre");
+      setLevee(ecrite.programmationLevee);
+      setEchec(resultat.echec);
+      return;
+    }
+    setProgrammeLe(resultat.donnees.le);
+    setFait("programme");
+    router.refresh();
+  }
+
+  async function annulerLaProgrammation() {
+    setEnvoi("annulation");
+    setEchec(null);
+    setFait(null);
+    const resultat = await appeler<{ annulee: string }>(`/api/admin/regles/${id}`, {
+      methode: "DELETE",
+    });
+    setEnvoi("");
+    if (!resultat.ok) {
+      setEchec(resultat.echec);
+      return;
+    }
+    setFait("annule");
     router.refresh();
   }
 
@@ -211,7 +299,7 @@ export function EditionRegle({
       publiee: string;
       divergenceAPropager: boolean;
       divergenceMiseEnFile: boolean;
-    }>(`/api/admin/regles/${ecrite}`, {
+    }>(`/api/admin/regles/${ecrite.id}`, {
       corps: { motif },
     });
     setEnvoi("");
@@ -285,13 +373,21 @@ export function EditionRegle({
                     ? "Un texte destiné au candidat est refusé : corrige-le avant de publier."
                     : motif.trim().length === 0
                       ? "Renseigne le motif du changement : il part au journal d'audit."
-                      : "Publication en cours."
+                      : dateLue && !dateLue.ok
+                        ? dateLue.message
+                        : "Publication en cours."
               }
-              onClick={publier}
+              onClick={quand === "programmee" ? programmer : publier}
             >
               {envoi === "publication"
-                ? "Publication…"
-                : `Publier la version ${versionAEcrire}`}
+                ? quand === "programmee"
+                  ? "Programmation…"
+                  : "Publication…"
+                : quand === "programmee" && dateLue?.ok
+                  ? `Programmer la version ${versionAEcrire} au ${jourLisible(le)}`
+                  : quand === "programmee"
+                    ? `Programmer la version ${versionAEcrire}`
+                    : `Publier la version ${versionAEcrire}`}
             </Button>
           </>
         }
@@ -423,6 +519,43 @@ export function EditionRegle({
               {AIDE_MOTIF}
             </span>
           </section>
+
+          <section className="flex flex-col gap-3 rounded-lg border border-ink-300 bg-white p-5">
+            <RadioGroup
+              libelle="Date de publication"
+              valeur={quand}
+              onChangement={(v) => setQuand(v as "maintenant" | "programmee")}
+              options={[
+                {
+                  valeur: "maintenant",
+                  libelle: "Dès maintenant",
+                  description: "En vigueur au clic, pour les nouveaux dossiers.",
+                },
+                {
+                  valeur: "programmee",
+                  libelle: "Un jour donné",
+                  description:
+                    "En vigueur ce jour-là, dès minuit UTC, avec les mêmes contrôles qu'au clic.",
+                },
+              ]}
+            />
+            {quand === "programmee" ? (
+              <Input
+                type="date"
+                name="le"
+                libelle="Publier le"
+                min={aujourdhui}
+                value={le}
+                onChange={(e) => setLe(e.target.value)}
+                erreur={dateLue && !dateLue.ok ? dateLue.message : undefined}
+                aide={
+                  finPrevue
+                    ? `La version ${enVigueur.version} prend fin le ${jourLisible(finPrevue)} : le lendemain, le candidat ne la voit plus.`
+                    : "Toute modification du brouillon après la programmation la lève : il faudra la refaire."
+                }
+              />
+            ) : null}
+          </section>
         </div>
 
         <aside className="flex w-panneau flex-none flex-col gap-4">
@@ -486,6 +619,35 @@ export function EditionRegle({
             </ul>
           </section>
 
+          {programmation ? (
+            <section className="flex flex-col gap-2 rounded-lg border border-ink-300 bg-white p-4">
+              <h2 className="text-13 font-medium uppercase tracking-wide text-ink-500">
+                Publication programmée
+              </h2>
+              <p className="text-pretty text-14 text-ink-900">
+                La version {brouillon.version} sera publiée le {jourLisible(programmation.le)},
+                au nom de {programmation.par}.
+              </p>
+              <p className="text-pretty text-13 text-ink-700">
+                Motif : {programmation.motif}
+              </p>
+              <p className="text-pretty text-13 text-ink-500">
+                Modifier le brouillon lève cette programmation.
+              </p>
+              {habiliteAPublier ? (
+                <Button
+                  variante="secondaire"
+                  className="self-start"
+                  disabled={envoi !== ""}
+                  raisonDesactivation="Une opération est en cours."
+                  onClick={annulerLaProgrammation}
+                >
+                  {envoi === "annulation" ? "Annulation…" : "Annuler la programmation"}
+                </Button>
+              ) : null}
+            </section>
+          ) : null}
+
           {echec ? <BlocEchec echec={echec} annonce /> : null}
 
           {/*
@@ -505,6 +667,21 @@ export function EditionRegle({
             <p aria-live="polite" className="text-pretty text-13 text-ink-700">
               Brouillon enregistré. Rien n&apos;est publié : les candidats lisent
               toujours la version {enVigueur.version}.
+              {levee
+                ? " La publication programmée est levée, puisque le brouillon a changé : programme-la de nouveau."
+                : null}
+            </p>
+          ) : null}
+          {fait === "programme" && programmeLe ? (
+            <p aria-live="polite" className="text-pretty text-13 text-ink-700">
+              Publication de la version {brouillon.version} programmée le{" "}
+              {jourLisible(programmeLe)}. Les candidats lisent la version{" "}
+              {enVigueur.version} jusque-là ; la programmation est au journal d&apos;audit.
+            </p>
+          ) : null}
+          {fait === "annule" ? (
+            <p aria-live="polite" className="text-pretty text-13 text-ink-700">
+              Programmation annulée. Le brouillon reste, rien n&apos;est publié.
             </p>
           ) : null}
 

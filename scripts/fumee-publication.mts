@@ -93,6 +93,10 @@ const { editionDeLaRegle, collecte, fichesSuivies } = await import(
   "../src/server/lecture/backoffice"
 );
 const { consignerLeReleve } = await import("../src/server/veille/releve");
+const { programmerLaPublication, annulerLaProgrammation, publierLesProgrammations } =
+  await import("../src/server/regles/programmation");
+const { reglesPubliees } = await import("../src/server/acces/regles");
+const { finsPrevuesSansRelais } = await import("../src/server/lecture/backoffice");
 const { alertesDuCandidat } = await import("../src/server/lecture/alertes");
 const { mentionDeLaCoupe } = await import("../src/domain/notifications/alerte");
 
@@ -2555,6 +2559,211 @@ try {
       where: { applicationId: p.application.id, kind: "REGLEMENTATION" },
     });
     verifier(alertes === 1, `une alerte, une seule (${alertes})`);
+  }
+
+  console.log("\nS.227 — une publication programmée prend le relais le jour dit, pas avant");
+  {
+    /*
+      Le cas qui l'a fait naître : la v1 porte sa fin prévue au 31/12 ; la
+      v2 (montants de l'année suivante) doit être visible le 01/01, ni avant
+      ni après. Les instants sont simulés : la passe et la vérification de
+      date prennent `maintenant` en paramètre.
+    */
+    const COUPLE = { countryCode: "AE", visaType: "emploi_programme_s227" };
+    const regle = (
+      version: number,
+      payload: unknown,
+      statut: "PUBLISHED" | "DRAFT",
+      autres: Record<string, unknown> = {},
+    ) =>
+      db.visaRule.create({
+        data: {
+          ...COUPLE, category: "EMPLOI", version,
+          effectiveFrom: new Date("2026-01-01"), rules: payload as never,
+          sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
+          verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
+          nextReviewAt: new Date("2027-03-01"), status: statut,
+          publishedAt: statut === "PUBLISHED" ? new Date("2026-01-01") : null,
+          ...autres,
+        },
+      });
+    const v1 = await regle(1, brute.rules, "PUBLISHED", { effectiveTo: new Date("2026-12-31") });
+    const p = await dossierPret(v1.id);
+    const v2 = await regle(2, avecSeuil(ACTUEL + 1500), "DRAFT");
+    const le4dec = new Date("2026-12-04T10:00:00Z");
+    const refus = async (geste: () => Promise<unknown>) => {
+      try {
+        await geste();
+        return "";
+      } catch (erreur) {
+        return `${codeDe(erreur)} ${corpsDe(erreur)} ${JSON.stringify((erreur as { champs?: unknown }).champs ?? {})}`;
+      }
+    };
+
+    verifier(
+      (await refus(() => programmerLaPublication(v2.id, REDACTEUR, "Montants 2027", "2027-01-01", le4dec))).includes("etat_incompatible"),
+      "le rédacteur ne programme pas seul une bloquante modifiée (WF-14 §4)",
+    );
+    verifier(
+      /Dès maintenant/u.test(await refus(() => programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2026-12-04", le4dec))),
+      "le jour même est refusé, et le refus renvoie à « Dès maintenant »",
+    );
+    verifier(
+      /relevé/u.test(await refus(() => programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-04-01", le4dec))),
+      "une date au-delà de la relecture du brouillon est refusée, et renvoie au relevé",
+    );
+    verifier(
+      (await refus(() => programmerLaPublication(v1.id, AUTRE, "Montants 2027", "2027-01-01", le4dec))).includes("etat_incompatible"),
+      "une version déjà mise en vigueur ne se programme pas",
+    );
+    const prog = await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    verifier(prog.le === "2027-01-01", "un administrateur programme le 1er janvier");
+    let tenue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
+    verifier(
+      tenue.status === "DRAFT" && tenue.publicationPrevueParId === AUTRE.id,
+      "rien n'est publié ; le brouillon porte le jour, l'auteur et le motif",
+    );
+    verifier(
+      (await db.auditLog.count({ where: { action: "regle.publication.programmee", target: `visaRule:${v2.id}` } })) === 1,
+      "la programmation est au journal",
+    );
+    verifier(
+      (await finsPrevuesSansRelais(le4dec)).every((f) => f.id !== v1.id),
+      "B-01 ne sonne plus : le relais est programmé au lendemain de la fin",
+    );
+
+    // La base elle-même refuse une programmation sur une version publiée.
+    let contrainte = "";
+    try {
+      await db.visaRule.update({
+        where: { id: v1.id },
+        data: {
+          publicationPrevueLe: new Date("2027-01-01"),
+          publicationPrevueParId: AUTRE.id,
+          publicationPrevueMotif: "interdit",
+        },
+      });
+    } catch (erreur) {
+      contrainte = String(erreur);
+    }
+    verifier(/visa_rule_programmation_brouillon/u.test(contrainte), "la base refuse une programmation hors brouillon");
+
+    const veille31 = await publierLesProgrammations(new Date("2026-12-31T23:59:00Z"));
+    tenue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
+    verifier(veille31.dues === 0 && tenue.status === "DRAFT", "le 31/12 à 23 h 59 UTC, rien n'est publié");
+    const visibles31 = (await reglesPubliees(new Date("2026-12-31T12:00:00Z"))).filter(
+      (r) => r.visaType === COUPLE.visaType,
+    );
+    verifier(
+      visibles31.length === 1 && visibles31[0]!.id === v1.id,
+      "le 31/12, le candidat lit la v1",
+    );
+
+    const minuit = new Date("2027-01-01T00:00:05Z");
+    const passe = await publierLesProgrammations(minuit);
+    verifier(
+      passe.publiees.includes(v2.id) && passe.incidents.length === 0,
+      `la passe de minuit publie la v2 (${JSON.stringify(passe)})`,
+    );
+    const [ancienne, nouvelle] = await Promise.all([
+      db.visaRule.findUniqueOrThrow({ where: { id: v1.id } }),
+      db.visaRule.findUniqueOrThrow({ where: { id: v2.id } }),
+    ]);
+    verifier(
+      ancienne.status === "ARCHIVED" && ancienne.effectiveTo?.toISOString().slice(0, 10) === "2026-12-31",
+      "la v1 est archivée et garde sa fin prévue",
+    );
+    verifier(
+      nouvelle.status === "PUBLISHED" &&
+        nouvelle.publicationPrevueLe === null &&
+        nouvelle.divergenceDueAt !== null,
+      "la v2 est en vigueur, la programmation levée, la divergence en dette",
+    );
+    const journal = await db.auditLog.findFirst({
+      where: { action: "regle.publication", target: `visaRule:${v2.id}` },
+    });
+    verifier(
+      journal?.actorId === AUTRE.id && /^Publication programmée au 2027-01-01 : Montants 2027$/u.test(journal.reason),
+      "la publication est au journal, au nom de qui a programmé",
+    );
+    // Le jour de la publication réelle : la fumée tourne aujourd'hui, la
+    // version est donc visible à partir d'aujourd'hui. Le relais du 01/01
+    // se lit sur ce que le filtre retient le lendemain de la fin prévue.
+    const visibles = (await reglesPubliees(new Date())).filter((r) => r.visaType === COUPLE.visaType);
+    verifier(visibles.length === 1 && visibles[0]!.id === v2.id, "le candidat lit la v2, et elle seule");
+    const reprise = await reprendreLesDivergences(new Date(Date.now() + DELAI_AVANT_REPRISE_MS + 60_000));
+    verifier(reprise.aReprendre === 0, "la divergence part comme après un clic");
+    const dossier = await db.application.findUniqueOrThrow({ where: { id: p.application.id } });
+    verifier(dossier.visaRuleId === v1.id, "le dossier ouvert garde sa version (INV-3)");
+    const encore = await publierLesProgrammations(new Date("2027-01-01T01:00:00Z"));
+    verifier(encore.dues === 0, "la passe suivante ne retrouve rien");
+  }
+
+  console.log("\nS.227 — modifier, annuler, ou perdre son auteur lève la programmation");
+  {
+    const COUPLE = { countryCode: "AE", visaType: "emploi_levee_s227" };
+    const regle = (version: number, payload: unknown, statut: "PUBLISHED" | "DRAFT") =>
+      db.visaRule.create({
+        data: {
+          ...COUPLE, category: "EMPLOI", version,
+          effectiveFrom: new Date("2026-01-01"), rules: payload as never,
+          sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
+          verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
+          nextReviewAt: new Date("2027-03-01"), status: statut,
+          publishedAt: statut === "PUBLISHED" ? new Date("2026-01-01") : null,
+          effectiveTo: statut === "PUBLISHED" ? new Date("2026-12-31") : null,
+        },
+      });
+    const le4dec = new Date("2026-12-04T10:00:00Z");
+    const v1 = await regle(1, brute.rules, "PUBLISHED");
+    const v2 = await regle(2, avecSeuil(ACTUEL + 1500), "DRAFT");
+
+    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    const textes = await editionDeLaRegle(v2.id);
+    const ecrit = await enregistrerLesTextes(
+      v2.id,
+      {
+        champ: "textes",
+        libelleCandidat: `${textes!.brouillon.libelleCandidat} (2027)`,
+        reserveCandidat: textes!.brouillon.reserveCandidat,
+      },
+      REDACTEUR,
+    );
+    let lue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
+    verifier(
+      ecrit.programmationLevee === true && lue.publicationPrevueLe === null,
+      "une écriture dans le brouillon lève la programmation, et le dit",
+    );
+    verifier(
+      (await db.auditLog.count({ where: { action: "regle.publication.programmation_annulee", target: `visaRule:${v2.id}` } })) === 1,
+      "la levée est au journal",
+    );
+    verifier(
+      (await finsPrevuesSansRelais(le4dec)).some((f) => f.id === v1.id),
+      "et B-01 sonne de nouveau",
+    );
+
+    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    await annulerLaProgrammation(v2.id, AUTRE);
+    lue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
+    verifier(lue.publicationPrevueLe === null && lue.status === "DRAFT", "l'annulation lève la date et garde le brouillon");
+
+    // L'auteur perd son rôle : la passe refuse, lève et le dit, sans publier.
+    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    await db.user.update({ where: { id: AUTRE.id }, data: { role: "VEILLEUR" } });
+    const passe = await publierLesProgrammations(new Date("2027-01-01T00:00:05Z"));
+    await db.user.update({ where: { id: AUTRE.id }, data: { role: "ADMIN" } });
+    lue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
+    verifier(
+      passe.refusees.includes(v2.id) && lue.status === "DRAFT" && lue.publicationPrevueLe === null,
+      "un auteur qui n'est plus administrateur : rien n'est publié, la programmation est levée",
+    );
+    const refusee = await db.auditLog.findFirst({
+      where: { action: "regle.publication.programmation_refusee", target: `visaRule:${v2.id}` },
+    });
+    verifier(/plus un administrateur actif/u.test(refusee?.reason ?? ""), "et le journal dit pourquoi");
+    const v1Lue = await db.visaRule.findUniqueOrThrow({ where: { id: v1.id } });
+    verifier(v1Lue.status === "PUBLISHED", "la v1 n'est pas archivée");
   }
 
 } catch (erreur) {

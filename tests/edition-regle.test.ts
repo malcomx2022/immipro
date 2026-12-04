@@ -187,7 +187,7 @@ describe("l'écran ne dit plus rien que le serveur n'ait répondu", () => {
     */
     expect(ecran).toMatch(
       // Le type de réponse porte aussi la divergence différée (revue M8).
-      /appeler<\{\s*publiee: string;[^>]*\}>\(\s*`\/api\/admin\/regles\/\$\{ecrite\}`/u,
+      /appeler<\{\s*publiee: string;[^>]*\}>\(\s*`\/api\/admin\/regles\/\$\{ecrite\.id\}`/u,
     );
   });
 
@@ -217,7 +217,16 @@ describe("l'écran ne dit plus rien que le serveur n'ait répondu", () => {
     expect(ecran).not.toContain("tentative");
     expect(ecran).toContain('fait === "publie"');
     const pose = [...ecran.matchAll(/setFait\("(\w+)"\)/gu)].map((m) => m[1]);
-    expect(new Set(pose)).toEqual(new Set(["enregistre", "publie"]));
+    // S.227 : la programmation et son annulation ont chacune leur annonce,
+    // posée elle aussi après la réponse (voir plus bas).
+    expect(new Set(pose)).toEqual(new Set(["enregistre", "publie", "programme", "annule"]));
+    for (const [nom, etat] of [
+      ["programmer", "programme"],
+      ["annulerLaProgrammation", "annule"],
+    ] as const) {
+      const corps = new RegExp(`async function ${nom}\\(\\)[\\s\\S]*?\\n {2}\\}`, "u").exec(ecran)![0];
+      expect(corps.indexOf(`setFait("${etat}")`)).toBeGreaterThan(corps.indexOf("appeler<"));
+    }
     // « publié » ne se pose qu'après la réponse de la publication.
     const publier = /async function publier\(\)[\s\S]*?\n {2}\}/u.exec(ecran)![0];
     expect(publier.indexOf('setFait("publie")')).toBeGreaterThan(publier.indexOf("appeler<"));

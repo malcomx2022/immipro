@@ -414,6 +414,8 @@ export interface VersionPourRelais {
   publieeLe: string | null;
   /** Fin de validité annoncée, ISO court ; nulle quand l'autorité n'en fixe pas. */
   finPrevue: string | null;
+  /** Publication programmée de ce brouillon, ISO court (S.227) ; facultative. */
+  programmeeLe?: string | null;
 }
 
 export interface FinSansRelais {
@@ -427,10 +429,25 @@ export interface FinSansRelais {
   joursRestants: number;
   /** Numéro du brouillon suivant qui attend sa publication, s'il existe. */
   brouillonSuivant: number | null;
+  /**
+   * Le jour où ce brouillon sera publié, s'il est programmé (S.227). Une
+   * fin qu'un relais programmé couvre dès le lendemain ne sonne pas ; ce
+   * champ n'est donc renseigné que pour un relais programmé trop tard.
+   */
+  programmeeLe: string | null;
 }
 
 const enVigueur = (v: VersionPourRelais): boolean =>
   v.publieeLe !== null && v.statut !== "ARCHIVED";
+
+const lendemainIso = (jourIso: string): string =>
+  new Date(Date.parse(`${jourIso}T00:00:00Z`) + MS_PAR_JOUR).toISOString().slice(0, 10);
+
+/** « 05/01/2027 » : la forme courte de la file de veille. */
+const jourIsoLisible = (jourIso: string): string => {
+  const [a, m, j] = jourIso.split("-");
+  return `${j}/${m}/${a}`;
+};
 
 export function finsSansRelais(
   versions: readonly VersionPourRelais[],
@@ -449,6 +466,12 @@ export function finsSansRelais(
     const brouillon = suivantes
       .filter((s) => s.publieeLe === null && s.statut === "DRAFT")
       .sort((a, b) => b.version - a.version)[0];
+    const programmeeLe = brouillon?.programmeeLe ?? null;
+    // S.227 : un relais programmé au plus tard le lendemain de la fin
+    // prévue prend la suite sans interruption — rien à annoncer. Si la
+    // passe le refuse le jour dit, la programmation est levée et la fin
+    // sonne de nouveau.
+    if (programmeeLe !== null && programmeeLe <= lendemainIso(v.finPrevue.slice(0, 10))) continue;
     resultat.push({
       id: v.id,
       code: v.code,
@@ -458,6 +481,7 @@ export function finsSansRelais(
       finPrevue: v.finPrevue.slice(0, 10),
       joursRestants,
       brouillonSuivant: brouillon?.version ?? null,
+      programmeeLe,
     });
   }
   return resultat.sort((a, b) => a.joursRestants - b.joursRestants);
@@ -477,8 +501,10 @@ export function suiteFinPrevue(fin: FinSansRelais): string {
       ? "Le lendemain de cette date, la procédure ne s'affiche plus chez le candidat."
       : "La procédure ne s'affiche plus chez le candidat depuis cette date.";
   const geste =
-    fin.brouillonSuivant !== null
-      ? `Le brouillon de la version ${fin.brouillonSuivant} attend : relis-le sur la source officielle, puis publie-le.`
+    fin.programmeeLe !== null && fin.brouillonSuivant !== null
+      ? `La version ${fin.brouillonSuivant} est programmée au ${jourIsoLisible(fin.programmeeLe)}, après le lendemain de cette fin : la procédure manquera jusque-là. Avance la date depuis la fiche.`
+      : fin.brouillonSuivant !== null
+      ? `Le brouillon de la version ${fin.brouillonSuivant} attend : relis-le sur la source officielle, puis publie-le ou programme sa publication au lendemain de cette date.`
       : `Aucune version suivante n'existe : ouvre la version ${fin.version + 1} depuis la fiche, à partir de la source officielle, puis publie-la.`;
   return `${apres} ${geste}`;
 }

@@ -82,6 +82,12 @@ export const JOBS = {
    * (`VisaRule.divergenceDueAt`), et cette passe horaire la reprend.
    */
   REPRISE_DIVERGENCE: "regle.reprise-divergence",
+  /**
+   * Publications programmées — S.227, C-13. Une passe horaire publie les
+   * brouillons dont le jour est venu, par `publierLaRegle` : les mêmes
+   * contrôles qu'au clic, rejoués le jour dit.
+   */
+  PUBLICATION_PROGRAMMEE: "regle.publication-programmee",
 } as const;
 
 /**

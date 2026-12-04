@@ -1,3 +1,4 @@
+import type { VisaRule } from "@prisma/client";
 import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
 import { journaliser } from "@/server/acces/journal";
@@ -57,14 +58,19 @@ export interface Publication {
   divergenceMiseEnFile: boolean;
 }
 
-export async function publierLaRegle(
-  regleId: string,
+/**
+ * Les contrôles de la publication, sans rien écrire — S.227.
+ *
+ * Extraits de `publierLaRegle` pour que la programmation les oppose **au
+ * moment où elle est demandée** : un administrateur qui programme une
+ * version refusée doit l'apprendre devant l'écran, pas par le journal le
+ * 1er janvier. La passe les rejoue le jour dit, puisqu'elle publie par
+ * `publierLaRegle` : entre-temps, un relevé a pu changer le rédacteur.
+ */
+export async function controlerLaPublication(
+  regle: VisaRule,
   publicateur: Publicateur,
-  motif: string,
-): Promise<Publication> {
-  const regle = await db.visaRule.findUnique({ where: { id: regleId } });
-  if (!regle) throw echec("introuvable");
-
+): Promise<{ veille: VisaRule | null; comparaison: ReturnType<typeof comparerLesVersions> }> {
   if (!peutEtrePubliee(regle.sourceTier)) {
     throw echec("etat_incompatible", {
       corps:
@@ -150,6 +156,19 @@ export async function publierLaRegle(
     throw echec("etat_incompatible", { corps: motifDeRelecture(comparaison) });
   }
 
+  return { veille, comparaison };
+}
+
+export async function publierLaRegle(
+  regleId: string,
+  publicateur: Publicateur,
+  motif: string,
+): Promise<Publication> {
+  const regle = await db.visaRule.findUnique({ where: { id: regleId } });
+  if (!regle) throw echec("introuvable");
+
+  const { veille, comparaison } = await controlerLaPublication(regle, publicateur);
+
   const aujourdhui = new Date();
   await db.$transaction([
     ...(veille
@@ -168,6 +187,11 @@ export async function publierLaRegle(
       data: {
         status: "PUBLISHED" as const,
         effectiveFrom: aujourdhui,
+        // Une programmation se lève dans l'écriture qui publie : la base
+        // refuse une version publiée qui en porterait une (S.227).
+        publicationPrevueLe: null,
+        publicationPrevueParId: null,
+        publicationPrevueMotif: null,
         // Posée une fois. Une fiche republiée après une échéance de
         // relecture garde la date où elle est entrée en vigueur : c'est
         // elle qui ordonne la succession, pas la dernière remise en ligne.

@@ -14220,3 +14220,88 @@ fait désormais à l'heure du relevé (`fichesSuivies(instant)`), l'horloge du
 scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
+
+## S.227 — publication programmée d'une version de règle
+
+04/12/2026, lot dédié demandé par le responsable (« fais un lot pour la
+publication programmée au 01/01 »). Base : `main` `df69b22` (#366 fusionnée).
+
+Constat : `publierLaRegle` met la version en vigueur au clic
+(`effectiveFrom` = jour même). Les deux versions NL 2026 portent leur fin
+prévue au 31/12/2026 ; le filtre candidat les retire le 01/01 à minuit
+UTC. Publier les montants 2027 en décembre les affichait avant leur entrée
+en vigueur ; attendre le 01/01 laissait les destinations NL absentes entre
+minuit et le clic (C-13).
+
+Décision et réalisation :
+
+- **B-02** : « Date de publication », « Dès maintenant » (défaut, inchangé)
+  ou « Un jour donné ». La date proposée est le lendemain de la fin prévue
+  de la version en vigueur. Le bouton devient « Programmer la version N au
+  1er janvier 2027 ». Une programmation existante se lit (jour, auteur,
+  motif) et s'annule (« Annuler la programmation », administrateur).
+- **Route** `POST /api/admin/regles/[id]` : `le` facultatif. Absent, la
+  publication est immédiate comme avant. Présent, la publication est
+  programmée (`programmerLaPublication`). `DELETE` annule (administrateur,
+  limite sensible).
+- **Contrôles au moment de programmer** : ceux de la publication, extraits
+  dans `controlerLaPublication` (source, schéma, vocabulaire,
+  terminabilité, second opérateur WF-14 §4). S'y ajoute la date, vérifiée
+  par le domaine (`domain/rules/programmation.ts`) avec un message
+  actionnable :
+  - à partir de demain ;
+  - au plus 366 jours ;
+  - pas après la prochaine relecture du brouillon. Sinon RG-14.1 masquerait
+    la version aussitôt publiée, et le message renvoie au relevé « À jour ».
+- **Passe horaire du worker** (`regle.publication-programmee`, minute 0) :
+  elle publie par `publierLaRegle` au nom de qui a programmé, avec le
+  motif « Publication programmée au … : … ».
+  - Les contrôles sont rejoués.
+  - L'auteur doit être encore administrateur et non suspendu.
+  - Un refus métier lève la programmation et s'inscrit au journal
+    (`regle.publication.programmation_refusee`).
+  - Une panne la laisse en place pour la passe suivante.
+- **Schéma** : migration additive `20261204090000_publication_programmee`,
+  qui ajoute `publicationPrevueLe`, `publicationPrevueParId` et
+  `publicationPrevueMotif`. Deux contraintes :
+  - les trois colonnes sont nulles ensemble ou renseignées ensemble ;
+  - seul un brouillon jamais publié en porte.
+
+  La publication les lève dans la même écriture qui la met en vigueur.
+- **Toute écriture dans le brouillon lève la programmation** (journalisée,
+  annoncée par B-02) : la passe ne publie jamais un texte modifié après la
+  validation. Un enregistrement sans changement ne lève rien.
+- **B-01 (C-13)** : un relais programmé au plus tard le lendemain de la fin
+  prévue ne sonne plus. Un relais programmé trop tard sonne et dit
+  l'interruption. Un brouillon non programmé invite à programmer.
+
+Limites assumées :
+
+- Le jour est le jour UTC, celui du filtre candidat : minuit UTC, soit
+  1 h à Cotonou.
+- L'écart à minuit est le temps d'exécution de la passe, qui part à
+  l'heure pile.
+- Un relevé « À jour » fait par l'administrateur programmateur sur le
+  brouillon le rend rédacteur. La passe le refuse alors le jour dit, comme
+  le clic l'aurait refusé. Le relevé doit être fait par le rédacteur.
+
+Preuves :
+
+- `smoke:publication`, deux scénarios S.227 sur base jetable :
+  - refus WF-14 §4, refus du jour même, refus de la date après la
+    relecture, refus d'une version déjà en vigueur ;
+  - contrainte en base ;
+  - rien publié le 31/12 à 23 h 59 UTC, puis passe de minuit : v1 archivée
+    avec sa fin prévue, v2 en vigueur, journal au nom de l'auteur,
+    divergence propagée, dossier figé (INV-3) ;
+  - levée par écriture, annulation, refus d'un auteur rétrogradé.
+- Mutation de contrôle : sans la levée dans `publierLaRegle`, la base
+  refuse la publication et cinq vérifications rougissent.
+- `tests/regle-programmation.test.ts` ; six tests d'écran B-02.
+- `npm run check` : 226 fichiers, 4 479 tests, `check:copy` vert.
+- `smoke:migrations`, `smoke:worker` et `build` verts.
+
+Reste au responsable : rédiger les deux versions NL 2027 dans B-02, faire
+le relevé « À jour » de chaque brouillon avec le compte rédacteur, puis
+les programmer au 01/01/2027 avec un compte administrateur distinct. Aucun
+préalable levé.
