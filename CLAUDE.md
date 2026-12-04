@@ -77,6 +77,15 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.228 — garde-fous de la publication programmée — 04/12/2026
+
+Lot dédié demandé par le responsable. Base `253d5bb` (#369 fusionnée, en
+service). Les deux contraintes de S.227 n'étaient pas éprouvées par
+`verifier-garde-fous.sql` : le déploiement aurait basculé sans elles. Sept
+essais (cinq refus, deux écritures permises, dont la publication qui lève
+la programmation) ; chaque contrainte retirée les fait rougir, code 1. Ne
+pas retirer ces essais. Lire le registre, entrée S.228.
+
 ### S.227 — publication programmée d'une version de règle — 04/12/2026
 
 Lot dédié demandé par le responsable pour C-13. Base `df69b22` (#366
