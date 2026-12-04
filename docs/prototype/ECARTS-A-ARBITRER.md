@@ -14221,6 +14221,42 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.228 — les garde-fous du déploiement éprouvent les contraintes de S.227
+
+04/12/2026, lot dédié demandé par le responsable (« fais le lot pour ajouter
+les contraintes S.227 aux garde-fous »). Base : `main` `253d5bb` (#369
+fusionnée, en service le 04/12 à 12:40 UTC).
+
+Constat : la migration `20261204090000_publication_programmee` porte deux
+contraintes (`visa_rule_programmation_complete`,
+`visa_rule_programmation_brouillon`), mais `scripts/verifier-garde-fous.sql`
+ne les éprouvait pas. L'étape 4 de `deployer.sh` aurait donc basculé sur
+une base où elles manquent, sans le dire.
+
+Réalisation : sept essais dans la transaction annulée du fichier, sur des
+fiches synthétiques (`NL` / `emploi`, versions 201 à 205) :
+
+- refusés : une date sans auteur ni motif ; un auteur et un motif sans
+  date ; une version publiée qui garde sa programmation ; un brouillon déjà
+  mis en vigueur (`publishedAt` posé) qui se programme ; une publication
+  qui ne lève pas la programmation ;
+- posés : un brouillon jamais publié qui se programme ; la publication qui
+  lève la programmation dans la même écriture (le geste de
+  `publierLaRegle`).
+
+Les mêmes essais servent `npm run db:garde-fous` (psql), la porte
+(`Migrations et garde-fous`, `Graine éditoriale et garde-fous de l'image`)
+et le déploiement (`dist/verifier-garde-fous.mjs`).
+
+Preuves, base jetable migrée : 121 refusées, 16 posées, aucune acceptée à
+tort. Mutation : sans `visa_rule_programmation_complete`, deux essais
+« ACCEPTÉ » et code 1 ; sans `visa_rule_programmation_brouillon`, trois de
+plus. Test de câblage dans `tests/regle-programmation.test.ts`.
+
+Aucun code applicatif, schéma ni donnée touché. Ne pas retirer ces essais :
+ils sont la seule vérification, au déploiement, que la base porte les
+contraintes sur lesquelles compte la passe horaire.
+
 ## S.227 — publication programmée d'une version de règle
 
 04/12/2026, lot dédié demandé par le responsable (« fais un lot pour la

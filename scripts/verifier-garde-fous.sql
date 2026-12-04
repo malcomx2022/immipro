@@ -892,6 +892,47 @@ SELECT refuse('S.214 · compteur d''échecs négatif', $q$INSERT INTO "SecondFac
 
 SELECT passe('S.214 · secret chiffré', $q$INSERT INTO "SecondFacteur" (id,"userId","secretChiffre",derive,"updatedAt") VALUES ('sf-passe-0','u1','v1.aaaa.bbbb.cccc',-1,now())$q$);
 
+-- S.227 (éprouvées depuis S.228) : la publication programmée. Les trois champs vont
+-- ensemble, et seul un brouillon jamais publié en porte une : la
+-- publication doit la lever dans l'écriture qui met la version en vigueur.
+SELECT refuse('S.227 · une date de publication sans auteur ni motif', $q$INSERT INTO "VisaRule" (id, "countryCode", "visaType", category, version, "effectiveFrom",
+       rules, "sourceUrl", "sourceTier", "verifiedAt", "verifiedBy", "nextReviewAt", status,
+       "publishedAt", "publicationPrevueLe", "publicationPrevueParId", "publicationPrevueMotif", "updatedAt")
+     VALUES ('s227-r1','NL','emploi','EMPLOI',201,'2026-01-01','{}','https://x','OFFICIEL',
+       '2026-01-01','veilleur','2027-03-01','DRAFT',NULL,'2027-01-01',NULL,NULL, now())$q$);
+
+SELECT refuse('S.227 · un auteur et un motif sans date', $q$INSERT INTO "VisaRule" (id, "countryCode", "visaType", category, version, "effectiveFrom",
+       rules, "sourceUrl", "sourceTier", "verifiedAt", "verifiedBy", "nextReviewAt", status,
+       "publishedAt", "publicationPrevueLe", "publicationPrevueParId", "publicationPrevueMotif", "updatedAt")
+     VALUES ('s227-r2','NL','emploi','EMPLOI',202,'2026-01-01','{}','https://x','OFFICIEL',
+       '2026-01-01','veilleur','2027-03-01','DRAFT',NULL,NULL,'u1','Montants 2027', now())$q$);
+
+SELECT refuse('S.227 · une version publiée qui garde sa programmation', $q$INSERT INTO "VisaRule" (id, "countryCode", "visaType", category, version, "effectiveFrom",
+       rules, "sourceUrl", "sourceTier", "verifiedAt", "verifiedBy", "nextReviewAt", status,
+       "publishedAt", "publicationPrevueLe", "publicationPrevueParId", "publicationPrevueMotif", "updatedAt")
+     VALUES ('s227-r3','NL','emploi','EMPLOI',203,'2026-01-01','{}','https://x','OFFICIEL',
+       '2026-01-01','veilleur','2027-03-01','PUBLISHED','2026-01-01','2027-01-01','u1','Montants 2027', now())$q$);
+
+SELECT refuse('S.227 · un brouillon déjà mis en vigueur qui se programme', $q$INSERT INTO "VisaRule" (id, "countryCode", "visaType", category, version, "effectiveFrom",
+       rules, "sourceUrl", "sourceTier", "verifiedAt", "verifiedBy", "nextReviewAt", status,
+       "publishedAt", "publicationPrevueLe", "publicationPrevueParId", "publicationPrevueMotif", "updatedAt")
+     VALUES ('s227-r4','NL','emploi','EMPLOI',204,'2026-01-01','{}','https://x','OFFICIEL',
+       '2026-01-01','veilleur','2027-03-01','DRAFT','2026-01-01','2027-01-01','u1','Montants 2027', now())$q$);
+
+SELECT passe('S.227 · un brouillon jamais publié se programme', $q$INSERT INTO "VisaRule" (id, "countryCode", "visaType", category, version, "effectiveFrom",
+       rules, "sourceUrl", "sourceTier", "verifiedAt", "verifiedBy", "nextReviewAt", status,
+       "publishedAt", "publicationPrevueLe", "publicationPrevueParId", "publicationPrevueMotif", "updatedAt")
+     VALUES ('s227-p1','NL','emploi','EMPLOI',205,'2026-01-01','{}','https://x','OFFICIEL',
+       '2026-01-01','veilleur','2027-03-01','DRAFT',NULL,'2027-01-01','u1','Montants 2027', now())$q$);
+
+SELECT refuse('S.227 · publier sans lever la programmation', $q$UPDATE "VisaRule"
+     SET status = 'PUBLISHED', "publishedAt" = now() WHERE id = 's227-p1'$q$);
+
+SELECT passe('S.227 · publier en levant la programmation', $q$UPDATE "VisaRule"
+     SET status = 'PUBLISHED', "publishedAt" = now(), "publicationPrevueLe" = NULL,
+       "publicationPrevueParId" = NULL, "publicationPrevueMotif" = NULL
+     WHERE id = 's227-p1'$q$);
+
 ROLLBACK;
 
 DROP FUNCTION IF EXISTS refuse(text, text);

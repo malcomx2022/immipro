@@ -144,6 +144,21 @@ describe("le câblage (lecture du source)", () => {
     expect(migration).toMatch(/"status" = 'DRAFT' AND "publishedAt" IS NULL/u);
   });
 
+  it("les garde-fous du déploiement éprouvent les deux contraintes (S.228)", () => {
+    const garde = lire("scripts/verifier-garde-fous.sql");
+    for (const intitule of [
+      "S.227 · une date de publication sans auteur ni motif",
+      "S.227 · un auteur et un motif sans date",
+      "S.227 · une version publiée qui garde sa programmation",
+      "S.227 · un brouillon déjà mis en vigueur qui se programme",
+      "S.227 · publier sans lever la programmation",
+    ]) {
+      expect(garde).toContain(`SELECT refuse('${intitule}'`);
+    }
+    expect(garde).toContain("SELECT passe('S.227 · un brouillon jamais publié se programme'");
+    expect(garde).toContain("SELECT passe('S.227 · publier en levant la programmation'");
+  });
+
   it("le worker passe à chaque heure pile", () => {
     const worker = lire("src/server/jobs/worker.ts");
     expect(worker).toMatch(/boss\.work\(JOBS\.PUBLICATION_PROGRAMMEE/u);
