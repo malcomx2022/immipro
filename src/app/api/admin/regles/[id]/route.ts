@@ -2,6 +2,10 @@ import { z } from "zod";
 import { route } from "@/server/http/route";
 import { enregistrerLesTextes } from "@/server/regles/edition";
 import { publierLaRegle } from "@/server/regles/publication";
+import {
+  annulerLaProgrammation,
+  programmerLaPublication,
+} from "@/server/regles/programmation";
 
 /**
  * Édition et publication d'une règle — B-02, WF-14.
@@ -68,7 +72,7 @@ export const PUT = route({
             ...(corps.nextReviewAt ? { nextReviewAt: corps.nextReviewAt } : {}),
             ...(corps.notes !== undefined ? { notes: corps.notes } : {}),
           },
-      { email: acteur!.email },
+      { email: acteur!.email, id: acteur!.id },
     ),
 });
 
@@ -86,7 +90,32 @@ export const POST = route({
   nom: "admin.regle.publication",
   acces: "admin",
   limite: "sensible",
-  corps: z.object({ motif: z.string().trim().min(3).max(500) }),
-  traiter: ({ corps, params, acteur }) =>
-    publierLaRegle(params.id!, { id: acteur!.id, email: acteur!.email }, corps.motif),
+  corps: z.object({
+    motif: z.string().trim().min(3).max(500),
+    /**
+     * Publication programmée — S.227. Absente, la version est publiée
+     * tout de suite ; présente, elle l'est ce jour-là par la passe du
+     * worker. La date est vérifiée par le domaine, qui dit quoi corriger.
+     */
+    le: z.string().trim().max(10).optional(),
+  }),
+  traiter: ({ corps, params, acteur }) => {
+    const publicateur = { id: acteur!.id, email: acteur!.email };
+    return corps.le === undefined
+      ? publierLaRegle(params.id!, publicateur, corps.motif)
+      : programmerLaPublication(params.id!, publicateur, corps.motif, corps.le);
+  },
+});
+
+/**
+ * Annulation d'une publication programmée — S.227. Le brouillon reste ;
+ * seule la date, son auteur et son motif sont levés, et l'annulation est
+ * au journal.
+ */
+export const DELETE = route({
+  nom: "admin.regle.programmation.annulation",
+  acces: "admin",
+  limite: "sensible",
+  traiter: ({ params, acteur }) =>
+    annulerLaProgrammation(params.id!, { id: acteur!.id, email: acteur!.email }),
 });

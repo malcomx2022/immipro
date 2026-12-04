@@ -115,7 +115,12 @@ const AUJOURDHUI = "2026-09-18";
 const MAINTENANT = "2026-09-18T09:41:00Z";
 const espaces = (t: string) => t.replace(/[\s  ]/gu, " ");
 
-const editerRegle = ({ peutPublier = true, brouillonExistant = true } = {}) =>
+const editerRegle = ({
+  peutPublier = true,
+  brouillonExistant = true,
+  finPrevue = null as string | null,
+  programmation = null as { le: string; par: string; motif: string } | null,
+} = {}) =>
   render(
     <EditionRegle
       id="regle-de-test"
@@ -129,6 +134,9 @@ const editerRegle = ({ peutPublier = true, brouillonExistant = true } = {}) =>
       dossiersConcernes={DOSSIERS_EN_VERSION_4}
       dossiersSousLaNouvelleRegle={DOSSIERS_SOUS_LA_VERSION_5}
       historique={HISTORIQUE_REGLE}
+      aujourdhui={AUJOURDHUI}
+      finPrevue={finPrevue}
+      programmation={programmation}
     />,
   );
 
@@ -477,6 +485,94 @@ describe("B-02 — les commandes partent vraiment au serveur", () => {
     expect(bouton).toHaveAccessibleDescription(/RG-14\.2/u);
     await cliquer(/Publier la version/u);
     expect(appels).toHaveLength(0);
+  });
+});
+
+/**
+ * S.227 — publication programmée. « Dès maintenant » reste le défaut ;
+ * « Un jour donné » propose le lendemain de la fin prévue, vérifie la date
+ * avec la fonction du serveur, et programme après avoir enregistré.
+ */
+describe("B-02 — publication programmée (S.227)", () => {
+  const preparer = (
+    options: Parameters<typeof editerRegle>[0] = {},
+    donnees?: unknown,
+  ) => {
+    appels.length = 0;
+    rafraichir.mockClear();
+    reponse = donnees === undefined ? { ok: true } : { ok: true, donnees };
+    editerRegle(options);
+    fireEvent.change(screen.getByLabelText("Motif du changement"), {
+      target: { value: "Montants IND 2027." },
+    });
+  };
+  const choisirUnJour = () =>
+    fireEvent.click(screen.getByRole("radio", { name: /Un jour donné/u }));
+  const cliquer = async (nom: RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name: nom }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  it("propose le lendemain de la fin prévue, puis enregistre et programme", async () => {
+    preparer({ finPrevue: "2026-11-30" }, { id: "brouillon-de-test", version: 5, le: "2026-12-01" });
+    expect(screen.getByRole("button", { name: /^Publier la version 5$/u })).toBeDefined();
+    choisirUnJour();
+    expect((screen.getByLabelText("Publier le") as HTMLInputElement).value).toBe("2026-12-01");
+    await cliquer(/Programmer la version 5 au 1er décembre 2026/u);
+    expect(appels.map((a) => a.methode ?? "POST")).toEqual(["PUT", "POST"]);
+    expect(appels[1]!.corps).toEqual({ motif: "Montants IND 2027.", le: "2026-12-01" });
+    expect(screen.getByText(/programmée le 1er décembre 2026/u)).toBeDefined();
+    expect(screen.queryByText(/Version 5 publiée/u)).toBeNull();
+  });
+
+  it("refuse avant le clic une date au-delà de la relecture du brouillon", async () => {
+    preparer();
+    choisirUnJour();
+    fireEvent.change(screen.getByLabelText("Publier le"), { target: { value: "2027-01-01" } });
+    const bouton = screen.getByRole("button", { name: /Programmer la version 5/u });
+    expect(bouton).toBeDisabled();
+    expect(bouton).toHaveAccessibleDescription(/relevé « À jour »/u);
+    await cliquer(/Programmer la version 5/u);
+    expect(appels).toHaveLength(0);
+  });
+
+  it("refuse une date passée ou du jour", () => {
+    preparer();
+    choisirUnJour();
+    fireEvent.change(screen.getByLabelText("Publier le"), { target: { value: AUJOURDHUI } });
+    expect(screen.getByRole("button", { name: /Programmer la version 5/u })).toBeDisabled();
+  });
+
+  it("montre la programmation existante et l'annule par DELETE", async () => {
+    preparer({
+      programmation: { le: "2026-12-01", par: "admin@immipro.app", motif: "Montants IND 2027." },
+    });
+    expect(screen.getByText(/sera publiée le 1er décembre 2026/u)).toBeDefined();
+    await cliquer(/Annuler la programmation/u);
+    expect(appels).toEqual([
+      { url: "/api/admin/regles/regle-de-test", corps: undefined, methode: "DELETE" },
+    ]);
+    expect(screen.getByText(/Programmation annulée/u)).toBeDefined();
+  });
+
+  it("dit quand un enregistrement a levé la programmation", async () => {
+    preparer(
+      { programmation: { le: "2026-12-01", par: "admin@immipro.app", motif: "Montants IND 2027." } },
+      { id: "brouillon-de-test", version: 5, programmationLevee: true },
+    );
+    await cliquer(/Enregistrer le brouillon/u);
+    expect(screen.getByText(/publication programmée est levée/u)).toBeDefined();
+  });
+
+  it("un veilleur ne voit pas le bouton d'annulation", () => {
+    preparer({
+      peutPublier: false,
+      programmation: { le: "2026-12-01", par: "admin@immipro.app", motif: "Montants IND 2027." },
+    });
+    expect(screen.queryByRole("button", { name: /Annuler la programmation/u })).toBeNull();
   });
 });
 

@@ -77,6 +77,26 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.227 — publication programmée d'une version de règle — 04/12/2026
+
+Lot dédié demandé par le responsable pour C-13. Base `df69b22` (#366
+fusionnée). La publication prenait effet au clic : publier les montants
+NL 2027 en décembre les affichait trop tôt, attendre le 01/01 laissait NL
+absent après minuit. B-02 propose « Dès maintenant » (défaut) ou « Un jour
+donné », avec le lendemain de la fin prévue comme date proposée. Route :
+`POST` avec `le` programme, `DELETE` annule (administrateur). Les
+contrôles de `publierLaRegle` (extraits dans `controlerLaPublication`) et
+la date (`domain/rules/programmation.ts` : dès demain, au plus 366 jours,
+au plus tard à la relecture du brouillon) sont opposés à la programmation.
+La passe horaire `regle.publication-programmee` (minute 0) publie au nom
+de l'auteur, rejoue les contrôles, et lève la programmation sur refus
+(journal). Migration additive (trois colonnes, contraintes : ensemble, et
+brouillon jamais publié seulement). Toute écriture dans le brouillon lève
+la programmation. B-01 ne sonne plus pour un relais programmé au lendemain
+de la fin. Jour UTC, celui du filtre candidat. Ne pas publier une
+programmation sans `publierLaRegle`, ne pas garder une programmation sur
+un brouillon modifié. Lire le registre, entrée S.227.
+
 ### S.226 — le banc simule la revue échue, la graine garde ses dates — 03/12/2026
 
 Lot dédié demandé par le responsable, empilé sur S.225 (chacun rend la

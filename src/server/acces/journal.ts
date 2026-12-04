@@ -106,6 +106,14 @@ export type ActionAuditee =
    * qui a relu, pas qu'une règle est redevenue visible.
    */
   | "regle.republication"
+  /**
+   * La programmation d'une publication, son annulation, et le refus que
+   * la passe oppose le jour dit — S.227. La publication elle-même, quand
+   * elle a lieu, reste `regle.publication`.
+   */
+  | "regle.publication.programmee"
+  | "regle.publication.programmation_annulee"
+  | "regle.publication.programmation_refusee"
   | "contenu.publication"
   /**
    * La naissance d'un guide ou d'un article — B-08.

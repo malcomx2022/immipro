@@ -55,6 +55,9 @@ export default async function PageEditionRegle({
       dossiersConcernes={vue.dossiersConcernes}
       dossiersSousLaNouvelleRegle={vue.dossiersSousLaNouvelleRegle}
       historique={vue.historique}
+      aujourdhui={vue.aujourdhui}
+      finPrevue={vue.finPrevue}
+      programmation={vue.programmation}
     />
   );
 }

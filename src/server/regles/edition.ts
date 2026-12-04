@@ -1,6 +1,7 @@
 import type { VisaRule } from "@prisma/client";
 import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
+import { journaliser } from "@/server/acces/journal";
 import {
   avecLesTextesCandidat,
   textesCandidat,
@@ -220,6 +221,11 @@ export interface Enregistrement {
   statut: string;
   /** Vrai quand cet enregistrement vient d'ouvrir la version suivante. */
   versionOuverte: boolean;
+  /**
+   * Vrai quand l'écriture a levé une publication programmée (S.227) :
+   * l'écran le dit, et l'administrateur reprogramme.
+   */
+  programmationLevee?: true;
 }
 
 /**
@@ -250,7 +256,7 @@ export interface Enregistrement {
 export async function enregistrerLesTextes(
   regleId: string,
   ecrit: Ecrit,
-  acteur: { email: string },
+  acteur: { email: string; id?: string },
 ): Promise<Enregistrement> {
   const cible = await db.visaRule.findUnique({ where: { id: regleId } });
   if (!cible) throw echec("introuvable");
@@ -322,9 +328,35 @@ export async function enregistrerLesTextes(
         ...metadonnees(ecrit),
         verifiedAt: new Date(),
         verifiedBy: acteur.email,
+        /*
+          S.227 : une programmation porte sur le contenu qu'un
+          administrateur a validé. Toute écriture la lève : la passe du
+          worker ne publiera jamais un texte modifié après coup.
+        */
+        publicationPrevueLe: null,
+        publicationPrevueParId: null,
+        publicationPrevueMotif: null,
       },
     });
-    return { id: maj.id, version: maj.version, statut: maj.status, versionOuverte: false };
+    const programmationLevee = source.publicationPrevueLe !== null;
+    if (programmationLevee) {
+      await journaliser({
+        acteurId: acteur.id ?? acteur.email,
+        action: "regle.publication.programmation_annulee",
+        cible: `visaRule:${maj.id}`,
+        motif: `Brouillon modifié après la programmation du ${source.publicationPrevueLe!
+          .toISOString()
+          .slice(0, 10)} : elle est levée, à reprogrammer`,
+        details: { pays: maj.countryCode, type: maj.visaType, version: maj.version },
+      });
+    }
+    return {
+      id: maj.id,
+      version: maj.version,
+      statut: maj.status,
+      versionOuverte: false,
+      ...(programmationLevee ? { programmationLevee: true } : {}),
+    };
   }
 
   /*

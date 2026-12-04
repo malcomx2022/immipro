@@ -47,6 +47,7 @@ import {
 } from "@/domain/backoffice/couts";
 import { moyenDe } from "@/domain/paiement/recu";
 import { bornesDesJoursCivils, jourCivil } from "@/domain/format/fuseau";
+import { jourUtc } from "@/domain/rules/programmation";
 import type { AppelIA } from "@/domain/backoffice/appels-ia";
 import { depuisDateCivile } from "@/domain/dossiers/depot";
 
@@ -135,6 +136,7 @@ export async function finsPrevuesSansRelais(maintenant = new Date()): Promise<Fi
       statut: r.status,
       publieeLe: r.publishedAt ? r.publishedAt.toISOString() : null,
       finPrevue: r.effectiveTo ? iso(r.effectiveTo) : null,
+      programmeeLe: r.publicationPrevueLe ? iso(r.publicationPrevueLe) : null,
     })),
     jourCivil(maintenant),
   );
@@ -677,6 +679,9 @@ const CATEGORIE: Record<string, CategorieAudit> = {
   "facture.certification": "PAIEMENT",
   "regle.publication": "REGLE",
   "regle.republication": "REGLE",
+  "regle.publication.programmee": "REGLE",
+  "regle.publication.programmation_annulee": "REGLE",
+  "regle.publication.programmation_refusee": "REGLE",
   "contenu.publication": "REGLE",
   "contenu.creation": "REGLE",
   // S.101 — les textes juridiques se rangent avec les publications.
@@ -1295,6 +1300,12 @@ export interface VueEditionRegle {
    * suivant s'il faut l'ouvrir. L'écran l'annonce avant le clic.
    */
   versionAEcrire: number;
+  /** Jour civil UTC de la lecture : la date proposée et vérifiée partent de lui. */
+  aujourdhui: string;
+  /** Fin prévue de la version en vigueur, ISO court ; nulle sans fin annoncée. */
+  finPrevue: string | null;
+  /** La publication programmée du brouillon, s'il y en a une — S.227. */
+  programmation: { le: string; par: string; motif: string } | null;
 }
 
 export async function editionDeLaRegle(id: string): Promise<VueEditionRegle | null> {
@@ -1327,9 +1338,15 @@ export async function editionDeLaRegle(id: string): Promise<VueEditionRegle | nu
   */
   const brouillon = existant ?? enVigueur;
 
-  const [concernes, sousLaNouvelle] = await Promise.all([
+  const [concernes, sousLaNouvelle, programmateur] = await Promise.all([
     db.application.count({ where: { visaRuleId: enVigueur.id } }),
     db.application.count({ where: { visaRuleId: brouillon.id } }),
+    existant?.publicationPrevueParId
+      ? db.user.findUnique({
+          where: { id: existant.publicationPrevueParId },
+          select: { email: true },
+        })
+      : Promise.resolve(null),
   ]);
 
   return {
@@ -1346,6 +1363,20 @@ export async function editionDeLaRegle(id: string): Promise<VueEditionRegle | nu
     versionAEcrire: existant
       ? existant.version
       : Math.max(...versions.map((v) => v.version)) + 1,
+    // Jour UTC, celui que `programmerLaPublication` vérifie et que le
+    // filtre candidat lit — pas le jour du fuseau d'affichage.
+    aujourdhui: jourUtc(new Date()),
+    finPrevue: enVigueurLue && enVigueur.effectiveTo ? iso(enVigueur.effectiveTo) : null,
+    programmation:
+      existant?.publicationPrevueLe && existant.publicationPrevueMotif
+        ? {
+            le: iso(existant.publicationPrevueLe),
+            // L'adresse de qui a programmé, ou son identifiant si le compte
+            // n'existe plus : la passe refusera alors, et le dira.
+            par: programmateur?.email ?? existant.publicationPrevueParId ?? "",
+            motif: existant.publicationPrevueMotif,
+          }
+        : null,
   };
 }
 

@@ -526,7 +526,7 @@ ORDER BY next_review_at;
    - **modifié** → création de la version N+1 en `DRAFT`.
 3. Validation du payload par le schéma Zod avant toute écriture.
 4. Relecture par un second opérateur pour toute modification de condition bloquante.
-5. Publication : la version N passe en `ARCHIVED` avec son `effectiveTo`, la version N+1 en `PUBLISHED`.
+5. Publication : la version N passe en `ARCHIVED` avec son `effectiveTo`, la version N+1 en `PUBLISHED`. Elle est immédiate, ou programmée à un jour donné (S.227) : la passe horaire du worker la fait ce jour-là, à partir de minuit UTC, avec les mêmes contrôles rejoués, au nom de l'administrateur qui l'a programmée. Toute écriture dans le brouillon lève la programmation.
 6. Déclenchement de WF-11.
 
 **Règles de gestion**
@@ -535,6 +535,7 @@ ORDER BY next_review_at;
 - RG-14.2 : une règle de source `SECONDAIRE` ne peut pas être publiée — garde-fou applicatif, pas consigne humaine.
 - RG-14.3 : périodicité de relecture par défaut : 90 jours, ramenée à 30 jours avant une date connue de révision (les montants IND changent au 1er janvier).
 - RG-14.4 : chaque version conserve son `sourceUrl`, `verifiedAt` et `verifiedBy` — c'est la preuve de diligence.
+- RG-14.5 : *(S.227, 04/12/2026)* une publication programmée se vérifie au moment où elle est demandée (contrôles de publication, date à partir de demain, au plus 366 jours, au plus tard à la prochaine relecture du brouillon) puis de nouveau le jour dit. Un refus ce jour-là lève la programmation et s'inscrit au journal ; la fin prévue sans relais réapparaît en B-01.
 
 ### WF-15 — Administration
 

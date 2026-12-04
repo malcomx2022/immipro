@@ -67,6 +67,14 @@ model VisaRule {
   /// passe est complète : une mise en file perdue ne perd plus la
   /// divergence, la reprise horaire la retrouve ici.
   divergenceDueAt DateTime?
+  /// Publication programmée — S.227, C-13. Le jour (UTC) où la passe
+  /// horaire du worker publiera ce brouillon, par `publierLaRegle`, au nom
+  /// de l'administrateur qui l'a programmée. Les trois colonnes vont
+  /// ensemble, et seul un brouillon jamais publié en porte (contraintes en
+  /// base) : la publication les remet à nul dans la même écriture.
+  publicationPrevueLe    DateTime? @db.Date
+  publicationPrevueParId String?
+  publicationPrevueMotif String?
   notes         String?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
@@ -80,6 +88,7 @@ model VisaRule {
   @@index([status, nextReviewAt])
   /// La publication cherche le prédécesseur : mis en vigueur, jamais remplacé.
   @@index([countryCode, visaType, publishedAt])
+  @@index([publicationPrevueLe])
   /// La reprise horaire cherche les divergences échues.
   @@index([divergenceDueAt])
 }
