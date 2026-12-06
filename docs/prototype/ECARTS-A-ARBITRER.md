@@ -14221,6 +14221,32 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.229 — restant par module et revue bouclée des tests
+
+06/12/2026, lot documentaire demandé par le responsable (« point restant
+pour que l'appli soit finie par module et fonctionnalités avec une revue
+de tests unitaires et d'intégration de façon bouclée »). Base : `main`
+`1e28031` (#370 fusionnée, en service le 06/12).
+
+Aucun code, schéma ni service touché. Relevés :
+
+- porte de `1e28031` (04/12) : 226 fichiers et 4 480 tests unitaires,
+  2 485 vérifications d'intégration, 228 parcours et 84 photographies,
+  tous verts ; bac à sable de paiement non éprouvé (aucune clé) ;
+- suite unitaire rejouée localement avec l'horloge du processus avancée au
+  02/01/2027 : un seul échec, `tests/secrets-paiement.test.ts`
+  (`RETRAIT_DES_ANCIENS_NOMS`), daté exprès pour forcer le retrait ;
+- 60 routes API sur 80 importées par un test ou une fumée ; huit
+  écritures sans test de route, toutes couvertes par leur service et,
+  sauf le refus de correction de dépôt (T-1), par un parcours.
+
+Constats ouverts : B-1 à B-5 (échéances du 31/12 et certificat), T-1 à
+T-4 (tests et porte), WF-08 sans pièce à entretien guidé dans le
+référentiel servi, sauvegardes R2 sans relevé depuis le 29/10, ligne
+R-P06 de la matrice périmée depuis Q.A. Décisions attendues du
+responsable : contenu NL 2027, pièces à entretien guidé, ordre des lots
+B-2 et B-3. Lire `docs/revue/revue-restant-2026-12-06.md`.
+
 ## S.228 — les garde-fous du déploiement éprouvent les contraintes de S.227
 
 04/12/2026, lot dédié demandé par le responsable (« fais le lot pour ajouter
