@@ -77,6 +77,20 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.229 — restant par module et revue bouclée des tests — 06/12/2026
+
+Lot documentaire demandé par le responsable. Base `1e28031` (#370, en
+service). Porte du 04/12 : 4 480 tests unitaires, 2 485 vérifications
+d'intégration (32 fumées, aucune orpheline), 228 parcours et 84
+photographies verts. 60 routes sur 80 importées par un test ; une seule
+écriture sans test ni parcours (refus de correction de dépôt, T-1).
+Suite unitaire à horloge avancée au 02/01/2027 : seul
+`secrets-paiement` casse. Quatre échéances du 31/12 : NL 2027 en
+production (B-1), anciens noms de secrets (B-2) et graine NL (B-3) qui
+bloquent la porte, tarif Vertex (B-4) ; certificat au 06/01 (B-5). WF-08
+n'est atteignable sur aucune destination servie : décision de contenu.
+Lire [la revue](docs/revue/revue-restant-2026-12-06.md).
+
 ### S.228 — garde-fous de la publication programmée — 04/12/2026
 
 Lot dédié demandé par le responsable. Base `253d5bb` (#369 fusionnée, en
