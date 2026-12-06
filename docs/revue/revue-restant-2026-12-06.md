@@ -152,6 +152,12 @@ Les 20 autres se répartissent ainsi :
 `tests/routes-ecritures.test.ts` (rôle, motif ≥ 20 caractères, journal,
 rejeu), comme les quatorze de C-1. Non bloquant pour J1.
 
+> **Traité en S.230.** Le test de route a mis au jour une course dans le
+> service (double refus, double trace, double avis), corrigée par une
+> écriture conditionnelle dans la transaction de la trace. Le refus reste
+> sans parcours navigateur ; il a désormais son test de route et sa
+> course dans `smoke:depot`.
+
 **T-2.** La programmation S.227 (`POST` avec `le`, `DELETE`) est tenue
 par 24 tests unitaires dédiés (domaine, câblage, écran B-02) et deux scénarios `smoke:publication`, sans
 parcours navigateur. Elle servira une seule fois avant J1 (NL 2027) :
@@ -229,7 +235,7 @@ automatique attendu vers le 07/12, jamais éprouvé à blanc
 |---|---|---|
 | Retrait des anciens noms de secrets de paiement (B-2) | Production vérifiée sur les nouveaux noms | 1 |
 | NL 2027 dans la graine (B-3) | Contenu de B-1 relu | 1 |
-| Test de route du refus de correction de dépôt (T-1) | Aucune | au fil de l'eau |
+| ~~Test de route du refus de correction de dépôt (T-1)~~ | Fait en S.230 | — |
 | Adaptateur de certification | Spécification M.C reçue | 6 |
 | Corrections de recette humaine | Défaut reproduit seulement | 5 |
 | Dépendances (#365 : `next` 16.4.6) | Rebasées sur `main`, porte verte | au fil de l'eau |
