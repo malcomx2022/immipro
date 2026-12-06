@@ -396,6 +396,94 @@ try {
     const demandes = (donnees.dossiers[0]?.demandesDeCorrectionDuDepot ?? []) as unknown[];
     verifier(demandes.length === 2, `l'export rend ses deux demandes (${demandes.length})`);
   }
+
+  /*
+    S.230 — une demande se tranche une fois. Le refus lisait `EN_ATTENTE`
+    puis écrivait sans condition : deux refus simultanés passaient tous
+    deux la lecture, et un refus arrivé après la correction appliquée
+    réécrivait `APPLIQUEE` en `REFUSEE` et annonçait « date inchangée »
+    au candidat après « date corrigée ».
+  */
+  console.log("\nUne demande se tranche une fois (S.230)");
+  {
+    const COURSES = 10;
+    const { application, user } = await dossierPret(aMidi("2026-06-01"));
+    const admin = await db.user.create({ data: { email: `admin3-${process.pid}@exemple.test`, role: "ADMIN" } });
+    const autre = await db.user.create({ data: { email: `admin4-${process.pid}@exemple.test`, role: "ADMIN" } });
+    let soumis = await declarerLeDepot(application, { deposeLe: "2026-09-10", maintenant: aMidi("2026-09-12") });
+    const maintenant = aMidi("2026-09-25");
+    const reponse = (n: number) => `Le récépissé joint porte bien le 10 septembre (réponse ${n}).`;
+
+    let refusTenus = 0;
+    let refusDevances = 0;
+    for (let i = 0; i < COURSES; i += 1) {
+      const demande = await demanderUneCorrectionDuDepot(soumis, {
+        deposeLe: `2026-09-0${(i % 9) + 1}`,
+        explication: "Mon récépissé porte une autre date.",
+        maintenant,
+      });
+      const issues = await Promise.allSettled([
+        refuserLaCorrectionDuDepot(demande.id, { reponse: reponse(1), acteurId: admin.id }),
+        refuserLaCorrectionDuDepot(demande.id, { reponse: reponse(2), acteurId: autre.id }),
+      ]);
+      refusTenus += issues.filter((r) => r.status === "fulfilled").length;
+      refusDevances += issues.filter((r) => r.status === "rejected" && codeDe(r.reason) === "etat_incompatible").length;
+    }
+    const refusees = await db.depositCorrectionRequest.count({
+      where: { applicationId: application.id, status: "REFUSEE" },
+    });
+    const traces = await db.auditLog.count({
+      where: { action: "dossier.depot.correction.refus", target: `application:${application.id}` },
+    });
+    const avis = await db.notification.count({ where: { userId: user.id, title: "Date de dépôt inchangée" } });
+    verifier(
+      refusTenus === COURSES && refusDevances === COURSES,
+      `deux refus simultanés : un seul tient, l'autre est devancé (${refusTenus} tenus, ${refusDevances} devancés sur ${COURSES})`,
+    );
+    verifier(refusees === COURSES, `une demande refusée par course (${refusees})`);
+    verifier(traces === COURSES, `une seule trace au journal par demande (${traces})`);
+    verifier(avis === COURSES, `le candidat reçoit une seule réponse par demande (${avis})`);
+
+    // Un refus contre la correction appliquée en même temps.
+    let contradictions = 0;
+    let refusApresCorrection = 0;
+    for (let i = 0; i < COURSES; i += 1) {
+      soumis = await db.application.findUniqueOrThrow({ where: { id: application.id } });
+      const actuelle = soumis.depositedOn?.toISOString().slice(0, 10);
+      const voulue = actuelle === "2026-09-03" ? "2026-09-04" : "2026-09-03";
+      const demande = await demanderUneCorrectionDuDepot(soumis, {
+        deposeLe: voulue,
+        explication: "Mon récépissé porte une autre date.",
+        maintenant,
+      });
+      const [refus] = await Promise.allSettled([
+        refuserLaCorrectionDuDepot(demande.id, { reponse: reponse(3), acteurId: admin.id }),
+        corrigerLeDepot(application.id, {
+          deposeLe: voulue,
+          motif: "Le candidat a joint son récépissé corrigé.",
+          acteurId: autre.id,
+          maintenant,
+        }),
+      ]);
+      const tranchee = await db.depositCorrectionRequest.findUniqueOrThrow({ where: { id: demande.id } });
+      const refusAnnonce = refus.status === "fulfilled";
+      if (refusAnnonce !== (tranchee.status === "REFUSEE")) contradictions += 1;
+      const [inchangee, corrigee] = await Promise.all(
+        ["Date de dépôt inchangée", "Date de dépôt corrigée"].map((title) =>
+          db.notification.findFirst({
+            where: { userId: user.id, title, createdAt: { gte: demande.createdAt } },
+            orderBy: { createdAt: "desc" },
+          }),
+        ),
+      );
+      if (inchangee && corrigee && inchangee.createdAt > corrigee.createdAt) refusApresCorrection += 1;
+    }
+    verifier(contradictions === 0, `la réponse du refus dit l'état retenu (${contradictions} contradiction(s))`);
+    verifier(
+      refusApresCorrection === 0,
+      `« date inchangée » n'arrive jamais après « date corrigée » (${refusApresCorrection} sur ${COURSES})`,
+    );
+  }
 } finally {
   brancherTransport(null);
   await db.$disconnect().catch(() => undefined);

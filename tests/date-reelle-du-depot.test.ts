@@ -275,6 +275,11 @@ describe("la demande de correction du candidat — S.90", () => {
     const refus = parcours.slice(parcours.indexOf("export async function refuserLaCorrectionDuDepot"));
     expect(refus).toMatch(/verifierTexte\(reponse, INTERDITS_PARTOUT\)/u);
     expect(refus).toMatch(/action: "dossier\.depot\.correction\.refus"/u);
+    // S.230 — tranchée une fois : écriture conditionnelle, trace et avis dans sa transaction.
+    expect(refus).toMatch(/updateMany\(\{\s*where: \{ id: demandeId, status: "EN_ATTENTE" \}/u);
+    expect(refus).toMatch(/if \(prise\.count === 0\)/u);
+    expect(refus).toMatch(/\},\s*tx,\s*\);/u);
+    expect(refus).not.toMatch(/depositCorrectionRequest\.update\(/u);
     const migration = readFileSync(
       "prisma/migrations/20260925180000_demande_de_correction_du_depot/migration.sql",
       "utf8",

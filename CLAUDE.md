@@ -77,6 +77,18 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.230 — un refus de correction de dépôt se tranche une fois — 06/12/2026
+
+Lot demandé par le responsable (« suivant ») : T-1 de S.229. Base
+`604e542` (#371 fusionnée). Le test de route a mis au jour une course :
+`refuserLaCorrectionDuDepot` lisait `EN_ATTENTE` puis écrivait sans
+condition (vingt refus tenus sur dix courses doubles, base jetable, chacun
+journalisé et annoncé). Trace, écriture conditionnelle et avis tiennent
+désormais dans une transaction ; le devancé rend `etat_incompatible`, sans
+trace ni avis. Cinq tests de route, gardes de source, course dans
+`smoke:depot`. Ne pas revenir à une lecture suivie d'une écriture
+inconditionnelle. Lire le registre, entrée S.230.
+
 ### S.229 — restant par module et revue bouclée des tests — 06/12/2026
 
 Lot documentaire demandé par le responsable. Base `1e28031` (#370, en

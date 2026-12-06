@@ -40,6 +40,7 @@ const m = vi.hoisted(() => ({
   dossierDuCandidat: vi.fn(),
   arbitrer: vi.fn(),
   demanderCorrection: vi.fn(),
+  refuserCorrection: vi.fn(),
   fuseau: vi.fn(),
   majUtilisateur: vi.fn(),
   fermerSessions: vi.fn(),
@@ -98,7 +99,10 @@ vi.mock("@/server/acces/dossiers", async (original) => ({
   dossierAvecSaRegle: m.dossierAvecSaRegle,
 }));
 vi.mock("@/server/dossiers/migration", () => ({ arbitrerLaDivergence: m.arbitrer }));
-vi.mock("@/server/dossiers/parcours", () => ({ demanderUneCorrectionDuDepot: m.demanderCorrection }));
+vi.mock("@/server/dossiers/parcours", () => ({
+  demanderUneCorrectionDuDepot: m.demanderCorrection,
+  refuserLaCorrectionDuDepot: m.refuserCorrection,
+}));
 vi.mock("@/server/comptes/rappels", () => ({
   fuseauDuCandidat: m.fuseau,
   enregistrerLesPreferencesDeRappel: m.enregistrerRappels,
@@ -132,6 +136,7 @@ import "@/app/api/admin/utilisateurs/verification/route";
 import "@/app/api/comptes/partages/[id]/retrait/route";
 import "@/app/api/dossiers/[id]/migrations/[migrationId]/route";
 import "@/app/api/dossiers/[id]/depot/correction/route";
+import "@/app/api/admin/depots/demandes/[id]/refus/route";
 import "@/app/api/admin/utilisateurs/route";
 import "@/app/api/admin/veille/route";
 import "@/app/api/comptes/rappels/route";
@@ -177,6 +182,7 @@ describe("toutes les écritures C-1 déclarent leur rôle et une limite sensible
     ["comptes.partages.retrait", "candidat"],
     ["dossier.migration", "candidat_verifie"],
     ["dossier.depot.correction", "candidat_verifie"],
+    ["admin.depot.correction.refus", "admin"],
     ["admin.veille.relecture", "veilleur"],
     ["comptes.rappels.maj", "candidat"],
     ["notification.lue", "candidat"],
@@ -530,6 +536,39 @@ describe("Correction de la date réelle du dépôt — arbitrage S.90", () => {
     m.dossierDuCandidat.mockRejectedValue(new EchecHttp("introuvable"));
     expect(await codeDeLEchec(appeler())).toBe("introuvable");
     expect(m.demanderCorrection).not.toHaveBeenCalled();
+  });
+});
+
+describe("B-03 — refus d'une correction de la date de dépôt (S.90, T-1)", () => {
+  const NOM = "admin.depot.correction.refus";
+  const REPONSE = "Le récépissé joint porte le 10 septembre : la date reste celle-ci.";
+  const appeler = (reponse = REPONSE) =>
+    definition(NOM).traiter({ corps: { reponse }, params: { id: "demande-1" }, acteur: ADMIN });
+
+  it("exige une réponse d'au moins vingt caractères utiles, et pas plus de mille", () => {
+    expect(corpsAccepte(NOM, {})).toBe(false);
+    expect(corpsAccepte(NOM, { reponse: "Date inchangée." })).toBe(false);
+    // Les espaces autour ne comptent pas : une réponse vide habillée reste vide.
+    expect(corpsAccepte(NOM, { reponse: `   ${"x".repeat(19)}   ` })).toBe(false);
+    expect(corpsAccepte(NOM, { reponse: "x".repeat(1001) })).toBe(false);
+    expect(corpsAccepte(NOM, { reponse: REPONSE })).toBe(true);
+  });
+
+  it("transmet la demande de l'adresse, la réponse et l'opérateur, et rend l'état retenu", async () => {
+    m.refuserCorrection.mockResolvedValue({ id: "demande-1", status: "REFUSEE" });
+    expect(await appeler()).toEqual({ statut: "REFUSEE" });
+    expect(m.refuserCorrection).toHaveBeenCalledWith("demande-1", { reponse: REPONSE, acteurId: ADMIN.id });
+  });
+
+  it("une demande déjà tranchée — rejeu ou opérateur devancé — est refusée telle quelle", async () => {
+    m.refuserCorrection.mockRejectedValue(new EchecHttp("etat_incompatible"));
+    expect(await codeDeLEchec(appeler())).toBe("etat_incompatible");
+    expect(m.refuserCorrection).toHaveBeenCalledTimes(1);
+  });
+
+  it("une demande inconnue est introuvable", async () => {
+    m.refuserCorrection.mockRejectedValue(new EchecHttp("introuvable"));
+    expect(await codeDeLEchec(appeler())).toBe("introuvable");
   });
 });
 

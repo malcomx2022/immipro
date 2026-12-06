@@ -14221,6 +14221,36 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.230 — un refus de correction de dépôt se tranche une fois (T-1)
+
+06/12/2026, lot demandé par le responsable (« suivant », après S.229 : le
+seul lot sans préalable de la revue, § 8). Base : `main` `604e542` (#371
+fusionnée). Rattachement : B-03, arbitrage S.90, RG-15.1.
+
+T-1 demandait un test de route. En l'écrivant, le service s'est révélé
+fautif : `refuserLaCorrectionDuDepot` lisait `EN_ATTENTE`, journalisait,
+puis écrivait sans condition. Reproduit sur base jetable
+(`smoke:depot`, dix courses de deux refus simultanés) : vingt refus tenus,
+vingt traces au journal, vingt réponses « date inchangée » au candidat.
+Même défaut que S.189 pour les suites partenaires.
+
+Correction : une transaction où la trace (`journaliser(…, tx)`),
+l'écriture conditionnelle (`status: "EN_ATTENTE"`) et l'avis au candidat
+tiennent ou tombent ensemble ; la demande devancée rend `etat_incompatible`
+sans trace ni avis. Après : dix tenus, dix devancés, dix traces, dix
+avis. Le message dit désormais quoi faire (« Recharge la fiche pour lire
+la décision retenue »). La course refus contre correction appliquée est
+ajoutée à la fumée ; elle ne s'est pas reproduite avant la correction,
+et reste une garde.
+
+Preuves : cinq tests de route (`tests/routes-ecritures.test.ts` : rôle
+`admin`, limite sensible, réponse de vingt caractères utiles à mille,
+transmission, rejeu), quatre gardes de source
+(`tests/date-reelle-du-depot.test.ts`) ; mutations détectées (ancien
+service, borne de la réponse ramenée à 2). Aucun schéma, aucune
+migration. Ne pas revenir à une lecture suivie d'une écriture
+inconditionnelle, ni sortir la trace de la transaction.
+
 ## S.229 — restant par module et revue bouclée des tests
 
 06/12/2026, lot documentaire demandé par le responsable (« point restant

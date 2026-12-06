@@ -350,6 +350,10 @@ export async function demanderUneCorrectionDuDepot(
   }
 }
 
+/** Message actionnable quand l'opérateur est devancé ou rejoue son geste — S.230. */
+const DEMANDE_DEJA_TRANCHEE =
+  "Cette demande a déjà été tranchée, par une réponse ou par une correction de la date. Recharge la fiche pour lire la décision retenue.";
+
 /**
  * Une demande de correction non retenue — S.90.
  *
@@ -368,7 +372,7 @@ export async function refuserLaCorrectionDuDepot(
   });
   if (!demande) throw echec("introuvable");
   if (demande.status !== "EN_ATTENTE") {
-    throw echec("etat_incompatible", { corps: "Cette demande a déjà été tranchée." });
+    throw echec("etat_incompatible", { corps: DEMANDE_DEJA_TRANCHEE });
   }
   const fautes = verifierTexte(reponse, INTERDITS_PARTOUT);
   if (fautes.length > 0) {
@@ -378,20 +382,35 @@ export async function refuserLaCorrectionDuDepot(
   }
 
   const demandee = depuisDateCivile(demande.requestedDate);
-  await journaliser({
-    acteurId,
-    action: "dossier.depot.correction.refus",
-    cible: `application:${demande.applicationId}`,
-    motif: reponse,
-    details: { demandeId, dateDemandee: demandee },
-  });
   const avis = correctionRefusee(demandee, reponse);
-  const [maj] = await db.$transaction([
-    db.depositCorrectionRequest.update({
-      where: { id: demandeId },
+  /*
+    S.230 — l'écriture est conditionnelle, et la trace tient avec elle.
+    Le refus lisait `EN_ATTENTE` puis écrivait sans condition : deux refus
+    simultanés passaient tous deux la lecture (vingt refus tenus sur dix
+    courses, base jetable), chacun journalisé et annoncé au candidat ; un
+    refus arrivé après la correction appliquée l'aurait réécrite. Seule la
+    base sait qui a tranché le premier : la demande devancée est refusée,
+    sans trace ni réponse au candidat.
+  */
+  return db.$transaction(async (tx) => {
+    await journaliser(
+      {
+        acteurId,
+        action: "dossier.depot.correction.refus",
+        cible: `application:${demande.applicationId}`,
+        motif: reponse,
+        details: { demandeId, dateDemandee: demandee },
+      },
+      tx,
+    );
+    const prise = await tx.depositCorrectionRequest.updateMany({
+      where: { id: demandeId, status: "EN_ATTENTE" },
       data: { status: "REFUSEE", resolvedAt: maintenant, resolvedBy: acteurId, answer: reponse.trim() },
-    }),
-    db.notification.create({
+    });
+    if (prise.count === 0) {
+      throw echec("etat_incompatible", { corps: DEMANDE_DEJA_TRANCHEE });
+    }
+    await tx.notification.create({
       data: {
         userId: demande.application.userId,
         applicationId: demande.applicationId,
@@ -399,9 +418,9 @@ export async function refuserLaCorrectionDuDepot(
         title: avis.titre,
         body: avis.corps,
       },
-    }),
-  ]);
-  return maj;
+    });
+    return tx.depositCorrectionRequest.findUniqueOrThrow({ where: { id: demandeId } });
+  });
 }
 
 export interface ConservationProlongee {
