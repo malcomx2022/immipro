@@ -46,7 +46,7 @@ console.log(`Diagnostic d'un paiement sur une base jetable (${nomBase})`);
 await surLAdministration(`DROP DATABASE IF EXISTS ${nomBase} WITH (FORCE)`);
 await surLAdministration(`CREATE DATABASE ${nomBase}`);
 // Sans clé de fournisseur : le paquet ne doit rien appeler, et le dire.
-const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: cible.toString(), FEDAPAY_API_KEY: "", FEDAPAY_SECRET_KEY: "" };
+const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: cible.toString(), FEDAPAY_API_KEY: "" };
 
 const migration = spawnSync("npx", ["prisma", "migrate", "deploy"], { encoding: "utf8", env });
 const paquet = spawnSync("node", ["scripts/build-worker.mjs"], { encoding: "utf8" });

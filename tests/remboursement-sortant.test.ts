@@ -373,9 +373,9 @@ describe("le point de branchement suit le fournisseur de la transaction", () => 
     expect(VARIABLES).toEqual(["FEDAPAY_API_KEY", "STRIPE_API_KEY"]);
     expect(remboursementConfigure({ FEDAPAY_API_KEY: "fk", STRIPE_API_KEY: "sk" })).toBe(true);
     expect(remboursementConfigure({ STRIPE_API_KEY: "sk" })).toBe(false);
-    // L'ancienne graphie est comprise jusqu'à sa date de retrait.
+    // S.231 — l'ancienne graphie n'est plus lue.
     expect(remboursementConfigure({ FEDAPAY_SECRET_KEY: "fk", STRIPE_SECRET_KEY: "sk" })).toBe(
-      true,
+      false,
     );
   });
 

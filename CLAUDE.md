@@ -77,6 +77,17 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.231 — anciens noms des clés de paiement retirés (B-2) — 06/12/2026
+
+Lot demandé par le responsable après son relevé sur le VPS : `.env.app` ne
+porte que les noms `*_API_KEY` et `*_WEBHOOK_SECRET`, aucun avertissement
+d'ancien nom en 72 h. Base `110b7df` (#372 fusionnée).
+`FEDAPAY_SECRET_KEY` et `STRIPE_SECRET_KEY` ne sont plus lues
+(`NOMS_RETIRES`) ; encore renseignées, elles sont signalées par leur nom et
+celui qui les remplace, jamais par leur valeur. Le test daté du 31/12 est
+remplacé : suite verte à horloge avancée au 02/01/2027. Ne pas
+réintroduire de repli. Lire le registre, entrée S.231.
+
 ### S.230 — un refus de correction de dépôt se tranche une fois — 06/12/2026
 
 Lot demandé par le responsable (« suivant ») : T-1 de S.229. Base

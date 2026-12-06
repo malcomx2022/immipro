@@ -14221,6 +14221,32 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.231 — anciens noms des clés de paiement retirés (B-2)
+
+06/12/2026, lot demandé par le responsable après son relevé sur le VPS
+(B-2 de S.229). Base : `main` `110b7df` (#372 fusionnée). Rattachement :
+INV-7, `.env.example`, état de service.
+
+Relevé de l'exploitant, noms seuls (aucune valeur) : `.env.app` porte
+`FEDAPAY_ENVIRONMENT`, `FEDAPAY_API_KEY`, `FEDAPAY_WEBHOOK_SECRET`,
+`STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET` ; aucun « est dépréciée » dans
+les journaux d'`app` et `worker` sur 72 heures.
+
+Changement : `FEDAPAY_SECRET_KEY` et `STRIPE_SECRET_KEY` ne sont plus
+repliées sur `*_API_KEY` (`NOMS_RETIRES` remplace `ANCIENS_NOMS` et sa
+date). Un ancien nom encore renseigné est signalé une fois par processus,
+par son nom et le nom qui le remplace, jamais par sa valeur, avec ce qu'il
+faut faire selon que le nouveau nom est renseigné ou non. `.env.example`
+les dit retirés. Le test daté qui aurait bloqué la porte le 01/01/2027 est
+remplacé par des tests du retrait.
+
+Preuves : suite unitaire verte (226 fichiers, 4 486 tests), et verte aussi
+à horloge avancée au 02/01/2027 (un échec avant) ; repli réintroduit :
+trois tests rouges ; `smoke:diagnostic` et `smoke:recette` verts. Aucun
+schéma, aucune migration, aucune variable de production à changer. Ne pas
+réintroduire de repli : un déploiement restauré avec un ancien nom doit
+être renommé, l'avertissement le dit.
+
 ## S.230 — un refus de correction de dépôt se tranche une fois (T-1)
 
 06/12/2026, lot demandé par le responsable (« suivant », après S.229 : le
