@@ -198,6 +198,13 @@ sont bloqués à partir du 01/01/2027.
 | **B-3** | Graine NL `effectiveTo` 2026-12-31 | Les bancs (parcours, photographies) perdent NL : **porte rouge** (déjà annoncé en S.226) | Lot : versions NL 2027 dans la graine, **même contenu** que B-1 une fois relu ; ne pas prolonger `effectiveTo` ni réécrire les dates | Lot après B-1 | 20/12 |
 | **B-4** | Tarif Vertex valable jusqu'au 31/12 | B-07 calcule au tarif échu ; l'état de service l'annonce depuis le 01/12 | Relever la grille 2027 sur la page officielle, saisir `AI_TARIF_*` et sa nouvelle échéance | Exploitant | 31/12 |
 
+> **B-2 traité en S.231 (06/12).** Relevé de l'exploitant sur le VPS :
+> `.env.app` ne porte que `FEDAPAY_API_KEY`, `FEDAPAY_WEBHOOK_SECRET`,
+> `FEDAPAY_ENVIRONMENT`, `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, et aucun
+> avertissement d'ancien nom en 72 heures. Les anciens noms ne sont plus
+> lus ; la suite unitaire à horloge avancée au 02/01/2027 n'a plus aucun
+> échec.
+
 S'y ajoute **B-5** : certificat TLS des trois noms au 06/01/2027, renouvellement
 automatique attendu vers le 07/12, jamais éprouvé à blanc
 (`certbot renew --dry-run`, R-P01). À vérifier la semaine du 07/12.
@@ -233,7 +240,7 @@ automatique attendu vers le 07/12, jamais éprouvé à blanc
 
 | Lot | Condition | Étape |
 |---|---|---|
-| Retrait des anciens noms de secrets de paiement (B-2) | Production vérifiée sur les nouveaux noms | 1 |
+| ~~Retrait des anciens noms de secrets de paiement (B-2)~~ | Fait en S.231 | — |
 | NL 2027 dans la graine (B-3) | Contenu de B-1 relu | 1 |
 | ~~Test de route du refus de correction de dépôt (T-1)~~ | Fait en S.230 | — |
 | Adaptateur de certification | Spécification M.C reçue | 6 |

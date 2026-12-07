@@ -4,10 +4,9 @@ import { join } from "node:path";
 import { DEPENDANCES, type Dependance } from "@/domain/exploitation/dependances";
 import { observer } from "@/server/exploitation/capacites";
 import {
-  ANCIENS_NOMS,
   CLES,
   CLES_SORTANTES,
-  RETRAIT_DES_ANCIENS_NOMS,
+  NOMS_RETIRES,
   SECRETS_ENTRANTS,
   environnementNormalise,
   oublierLesAvertissements,
@@ -158,7 +157,7 @@ describe("le registre des dépendances et `.env.example` disent la même chose",
   });
 });
 
-describe("l'ancienne graphie est comprise, datée, et ne dit jamais la valeur", () => {
+describe("les anciens noms sont retirés, et signalés sans valeur (S.231)", () => {
   afterEach(() => {
     oublierLesAvertissements();
     vi.restoreAllMocks();
@@ -166,33 +165,28 @@ describe("l'ancienne graphie est comprise, datée, et ne dit jamais la valeur", 
 
   const SECRET = "sk_live_valeur_qui_ne_doit_pas_sortir";
 
-  it("replie l'ancien nom sur le nouveau", () => {
+  it("un ancien nom n'est plus replié sur le nouveau", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const lu = environnementNormalise({ FEDAPAY_SECRET_KEY: SECRET });
-    expect(lu.FEDAPAY_API_KEY).toBe(SECRET);
-    // L'ancien nom reste lisible tel quel : on replie, on n'efface pas.
-    expect(lu.FEDAPAY_SECRET_KEY).toBe(SECRET);
+    const lu = environnementNormalise({ FEDAPAY_SECRET_KEY: SECRET, STRIPE_SECRET_KEY: SECRET });
+    expect(lu.FEDAPAY_API_KEY).toBeUndefined();
+    expect(lu.STRIPE_API_KEY).toBeUndefined();
   });
 
-  /** Le nouveau nom l'emporte : une migration à moitié faite est prévisible. */
-  it("le nouveau nom l'emporte quand les deux sont renseignés", () => {
+  it("le nouveau nom est lu tel quel", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const lu = environnementNormalise({
-      FEDAPAY_SECRET_KEY: "ancienne",
-      FEDAPAY_API_KEY: "nouvelle",
-    });
+    const lu = environnementNormalise({ FEDAPAY_SECRET_KEY: "ancienne", FEDAPAY_API_KEY: "nouvelle" });
     expect(lu.FEDAPAY_API_KEY).toBe("nouvelle");
   });
 
-  it("avertit avec le nom et la date, jamais avec la valeur", () => {
+  it("le signalement dit quoi renommer, jamais la valeur", () => {
     const journal = vi.spyOn(console, "warn").mockImplementation(() => {});
     environnementNormalise({ STRIPE_SECRET_KEY: SECRET });
 
     expect(journal).toHaveBeenCalledTimes(1);
     const dit = journal.mock.calls.flat().join(" ");
     expect(dit).toContain("STRIPE_SECRET_KEY");
-    expect(dit).toContain("STRIPE_API_KEY");
-    expect(dit).toContain(RETRAIT_DES_ANCIENS_NOMS);
+    expect(dit).toContain("n'est plus lue");
+    expect(dit).toContain("renommer en STRIPE_API_KEY");
     // Ni la valeur, ni un fragment, ni sa longueur : un journal se recopie
     // dans un ticket, et un ticket se partage.
     expect(dit).not.toContain(SECRET);
@@ -200,7 +194,13 @@ describe("l'ancienne graphie est comprise, datée, et ne dit jamais la valeur", 
     expect(dit).not.toContain(String(SECRET.length));
   });
 
-  it("n'avertit qu'une fois, et pas du tout quand le nouveau nom est là", () => {
+  it("quand le nouveau nom est déjà là, il dit de supprimer l'ancien", () => {
+    const journal = vi.spyOn(console, "warn").mockImplementation(() => {});
+    environnementNormalise({ FEDAPAY_SECRET_KEY: "ancienne", FEDAPAY_API_KEY: "nouvelle" });
+    expect(journal.mock.calls.flat().join(" ")).toContain("supprimer l'ancien nom");
+  });
+
+  it("ne signale qu'une fois, et rien quand seul le nouveau nom est là", () => {
     const journal = vi.spyOn(console, "warn").mockImplementation(() => {});
     environnementNormalise({ STRIPE_SECRET_KEY: SECRET });
     environnementNormalise({ STRIPE_SECRET_KEY: SECRET });
@@ -211,33 +211,19 @@ describe("l'ancienne graphie est comprise, datée, et ne dit jamais la valeur", 
     expect(journal).not.toHaveBeenCalled();
   });
 
-  /**
-   * Une compatibilité sans date devient une seconde convention. Ce test
-   * échoue le jour du retrait, et son message dit quoi supprimer.
-   */
-  it("le retrait est daté, et la date n'est pas passée", () => {
-    expect(Object.keys(ANCIENS_NOMS).sort()).toEqual([
-      "FEDAPAY_SECRET_KEY",
-      "STRIPE_SECRET_KEY",
-    ]);
-    const retrait = Date.parse(`${RETRAIT_DES_ANCIENS_NOMS}T23:59:59Z`);
-    expect(Number.isNaN(retrait)).toBe(false);
-    expect(
-      Date.now() < retrait,
-      `Le ${RETRAIT_DES_ANCIENS_NOMS} est passé. Vider ANCIENS_NOMS dans ` +
-        `src/server/paiement/secrets.ts, retirer le bloc « Déprécié » de ` +
-        `.env.example, et supprimer ce test avec lui.`,
-    ).toBe(true);
+  it("les noms retirés sont exactement les deux anciennes graphies", () => {
+    expect(Object.keys(NOMS_RETIRES).sort()).toEqual(["FEDAPAY_SECRET_KEY", "STRIPE_SECRET_KEY"]);
+    expect(Object.values(NOMS_RETIRES).sort()).toEqual([...CLES_SORTANTES].sort());
   });
 
-  /** Les anciens noms ne sont plus proposés : on migre, on ne choisit pas. */
-  it("les anciens noms ne figurent plus dans `.env.example` comme variables", () => {
-    for (const ancien of Object.keys(ANCIENS_NOMS)) {
-      expect(declarees.has(ancien), ancien).toBe(false);
-      // Ils y restent nommés, en commentaire, avec leur date de retrait.
-      expect(EXEMPLE).toContain(ancien);
+  /** Ils ne sont plus proposés, ni même tolérés : `.env.example` les dit retirés. */
+  it("les anciens noms ne figurent dans `.env.example` qu'en commentaire, comme retirés", () => {
+    for (const retire of Object.keys(NOMS_RETIRES)) {
+      expect(declarees.has(retire), retire).toBe(false);
+      expect(EXEMPLE).toContain(retire);
     }
-    expect(EXEMPLE).toContain(RETRAIT_DES_ANCIENS_NOMS);
+    expect(EXEMPLE).toMatch(/Retirés le 06\/12\/2026/u);
+    expect(EXEMPLE).not.toMatch(/sont encore lues/u);
   });
 });
 

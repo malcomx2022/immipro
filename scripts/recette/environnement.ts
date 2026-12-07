@@ -51,8 +51,6 @@ export function environnementDuBanc(
     AI_OPENAI_ORIGINE_AUTORISEE: "",
     FEDAPAY_API_KEY: "",
     STRIPE_API_KEY: "",
-    FEDAPAY_SECRET_KEY: "",
-    STRIPE_SECRET_KEY: "",
     FEDAPAY_WEBHOOK_SECRET: "",
     STRIPE_WEBHOOK_SECRET: "",
     PAIEMENT_FOURNISSEURS: "",

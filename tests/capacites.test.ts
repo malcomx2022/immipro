@@ -668,11 +668,9 @@ describe("le résolveur lit l'environnement observé, pas celui du processus", (
 
   /**
    * Le résolveur lit l'environnement **normalisé**, comme les deux
-   * autres mesures. Sans cela, un déploiement resté sur une graphie
-   * dépréciée se lirait « configuré » — la normalisation fait son
-   * travail — et « sans adaptateur » — le résolveur lisant le nom brut.
-   * L'exploitant chercherait du code absent là où il fallait renommer
-   * une variable.
+   * autres mesures : une seule lecture, partagée. Elle repliait une
+   * graphie dépréciée jusqu'à S.231 ; elle n'en replie plus aucune, mais
+   * les trois mesures doivent toujours voir le même environnement.
    */
   it("les trois mesures lisent le même environnement normalisé", () => {
     const vus: Array<Record<string, string | undefined>> = [];
@@ -693,11 +691,11 @@ describe("le résolveur lit l'environnement observé, pas celui du processus", (
         },
       },
     };
-    observer(par("antivirus"), { FEDAPAY_SECRET_KEY: "ancienne" }, points);
+    observer(par("antivirus"), { FEDAPAY_API_KEY: "cle" }, points);
 
     expect(vus).toHaveLength(3);
     // La normalisation a eu lieu une fois, et les trois en profitent.
-    for (const vu of vus) expect(vu.FEDAPAY_API_KEY).toBe("ancienne");
+    for (const vu of vus) expect(vu.FEDAPAY_API_KEY).toBe("cle");
     expect(new Set(vus).size).toBe(1);
   });
 });

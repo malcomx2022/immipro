@@ -607,16 +607,16 @@ describe("le fournisseur suit la devise, et le client ne le choisit pas", () => 
   });
 
   /**
-   * L'ancienne graphie reste comprise ici aussi : l'ouverture lit le même
-   * environnement normalisé que le reste.
+   * S.231 — l'ancienne graphie n'ouvre plus rien : l'ouverture lit le même
+   * environnement que le reste, où seuls les noms `*_API_KEY` comptent.
    */
-  it("l'ancienne graphie des clés est comprise", () => {
+  it("l'ancienne graphie des clés n'ouvre plus de paiement", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const ouvreur = lOuvreur("EUR", {
       APP_URL: "https://immipro.test",
       STRIPE_SECRET_KEY: "sk_ancienne",
     });
-    expect(ouvreur?.fournisseur).toBe("STRIPE");
+    expect(ouvreur).toBeNull();
     vi.restoreAllMocks();
   });
 

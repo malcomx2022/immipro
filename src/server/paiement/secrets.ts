@@ -69,18 +69,21 @@ export const CLES_SORTANTES: readonly string[] = [CLES.FEDAPAY.apiKey, CLES.STRI
 export const SECRETS_ENTRANTS: readonly string[] = [CLES.FEDAPAY.webhook, CLES.STRIPE.webhook];
 
 /**
- * Les anciens noms, acceptés le temps que les déploiements existants
- * suivent — et pas un jour de plus.
+ * Les anciens noms, retirés — S.231, 06/12/2026.
  *
- * Une compatibilité sans date se transforme en convention parallèle : au
- * bout de six mois, plus personne ne sait laquelle des deux graphies fait
- * autorité, et le défaut qu'on corrige aujourd'hui revient sous une autre
- * forme. Le retrait est donc daté, et un test échoue quand la date est
- * passée — voir `tests/secrets-paiement.test.ts`.
+ * Ils ont été lus et repliés sur `*_API_KEY` du 03/10 au 06/12/2026, avec
+ * un avertissement daté. Le retrait était annoncé pour le 31/12 ; il a été
+ * avancé quand l'exploitant a relevé sur le VPS que `.env.app` ne portait
+ * plus que les nouveaux noms et qu'aucun processus n'avait averti depuis
+ * soixante-douze heures.
+ *
+ * Ils ne sont plus **lus** : un rail renseigné sous l'ancien nom est non
+ * configuré, comme si rien n'était renseigné. Ils restent **nommés** ici
+ * pour une seule raison : un fichier d'environnement restauré d'une vieille
+ * sauvegarde doit dire quoi renommer, au lieu de laisser l'exploitant
+ * chercher pourquoi le paiement est fermé.
  */
-export const RETRAIT_DES_ANCIENS_NOMS = "2026-12-31";
-
-export const ANCIENS_NOMS: Readonly<Record<string, string>> = {
+export const NOMS_RETIRES: Readonly<Record<string, string>> = {
   FEDAPAY_SECRET_KEY: CLES.FEDAPAY.apiKey,
   STRIPE_SECRET_KEY: CLES.STRIPE.apiKey,
 };
@@ -136,32 +139,26 @@ export const oublierLesAvertissements = (): void => deja.clear();
 const renseignee = (valeur: string | undefined): boolean => (valeur ?? "").trim().length > 0;
 
 /**
- * Rend l'environnement avec les anciens noms repliés sur les nouveaux.
+ * L'environnement tel que le paiement le lit — S.231.
  *
- * C'est **le seul** point où l'ancienne graphie est comprise. Tout ce qui
- * est en aval — le registre des dépendances, les adaptateurs, l'état de
- * service — ne connaît que la nomenclature, et ne peut donc pas en
- * diverger. Le jour du retrait, il n'y a qu'`ANCIENS_NOMS` à vider.
+ * Plus aucun repli : la nomenclature `*_API_KEY` est la seule lue, et tout
+ * ce qui est en aval — le registre des dépendances, les adaptateurs, l'état
+ * de service — passe par ici, donc ne peut pas en diverger.
  *
- * Le nouveau nom l'emporte quand les deux sont renseignés : une migration
- * à moitié faite ne doit pas dépendre de l'ordre de lecture.
+ * Un ancien nom encore renseigné n'est pas lu ; il est **signalé**, une
+ * fois par processus, par son nom et celui qui le remplace. Jamais par sa
+ * valeur.
  */
 export function environnementNormalise(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): Record<string, string | undefined> {
-  const normalise: Record<string, string | undefined> = { ...source };
-  for (const [ancien, nouveau] of Object.entries(ANCIENS_NOMS)) {
-    if (!renseignee(source[ancien]) || renseignee(source[nouveau])) continue;
-    normalise[nouveau] = source[ancien];
-    if (!deja.has(ancien)) {
-      deja.add(ancien);
-      // Des noms, jamais des valeurs. Et la date de retrait, parce qu'un
-      // avertissement sans échéance se lit comme une préférence de style.
-      console.warn(
-        `[config] ${ancien} est dépréciée : renommer en ${nouveau}. ` +
-          `L'ancien nom cesse d'être lu le ${RETRAIT_DES_ANCIENS_NOMS}.`,
-      );
-    }
+  for (const [retire, nouveau] of Object.entries(NOMS_RETIRES)) {
+    if (!renseignee(source[retire]) || deja.has(retire)) continue;
+    deja.add(retire);
+    console.warn(
+      `[config] ${retire} n'est plus lue depuis le 06/12/2026 : renommer en ${nouveau}` +
+        (renseignee(source[nouveau]) ? " (déjà renseignée : supprimer l'ancien nom)." : ", sinon ce rail reste non configuré."),
+    );
   }
-  return normalise;
+  return { ...source };
 }

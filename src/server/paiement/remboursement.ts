@@ -68,8 +68,8 @@ export function leRembourseur(
 export const VARIABLES: readonly string[] = CLES_SORTANTES;
 
 /**
- * L'environnement est lu normalisé : l'ancienne graphie `*_SECRET_KEY` est
- * comprise jusqu'à sa date de retrait, et un seul module la connaît.
+ * L'environnement est lu par le seul module qui nomme les secrets ; les
+ * anciens noms `*_SECRET_KEY` n'y sont plus lus depuis S.231.
  */
 export const remboursementConfigure = (
   environnement: Readonly<Record<string, string | undefined>> = process.env,
