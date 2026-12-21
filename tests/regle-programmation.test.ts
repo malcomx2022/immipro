@@ -10,6 +10,8 @@ import {
   verifierLaDate,
 } from "@/domain/rules/programmation";
 import { finsSansRelais, suiteFinPrevue, type VersionPourRelais } from "@/domain/backoffice/veille";
+import { refusDeRelectureEchue } from "@/domain/backoffice/regle";
+import { filtrePourCandidat } from "@/server/acces/regles";
 
 /**
  * S.227 — publication programmée d'une version de règle (WF-14 §5, C-13).
@@ -169,5 +171,48 @@ describe("le câblage (lecture du source)", () => {
     const route = lire("src/app/api/admin/regles/[id]/route.ts");
     expect(route).toMatch(/programmerLaPublication\(/u);
     expect(route).toMatch(/export const DELETE = route\(\{[\s\S]{0,200}acces: "admin"/u);
+  });
+});
+
+/**
+ * R-2, S.233 — une version dont la relecture est échue ne se publie pas.
+ *
+ * Publiée « dès maintenant », elle passait `PUBLISHED` sans que le filtre
+ * candidat la serve (RG-14.1) : la version en vigueur était archivée, la
+ * divergence envoyée, et la passe de veille la repassait en brouillon.
+ */
+describe("une relecture échue retient la publication (R-2)", () => {
+  it("refuse dès le lendemain de l'échéance, et dit quoi faire", () => {
+    const refus = refusDeRelectureEchue("2026-12-01", "2026-12-02");
+    expect(refus).toMatch(/échue depuis le 1er décembre 2026/u);
+    expect(refus).toMatch(/relevé « À jour »/u);
+    expect(refus).toMatch(/veille/u);
+  });
+
+  it("laisse passer le jour même et les jours d'avant", () => {
+    expect(refusDeRelectureEchue("2026-12-01", "2026-12-01")).toBeNull();
+    expect(refusDeRelectureEchue("2027-03-01", "2026-12-21")).toBeNull();
+  });
+
+  it("tient la même borne que le filtre candidat", () => {
+    // Le filtre sert `nextReviewAt >= jour` : ce qui est refusé ici est
+    // exactement ce qu'il ne servirait pas.
+    const filtre = filtrePourCandidat(new Date("2026-12-02T15:00:00Z"));
+    const borne = (filtre.nextReviewAt as { gte: Date }).gte.toISOString().slice(0, 10);
+    expect(borne).toBe("2026-12-02");
+    expect(refusDeRelectureEchue("2026-12-01", borne)).not.toBeNull();
+    expect(refusDeRelectureEchue(borne, borne)).toBeNull();
+  });
+
+  it("le contrôle est opposé par `controlerLaPublication`, avant le prédécesseur", () => {
+    const source = readFileSync("src/server/regles/publication.ts", "utf8");
+    const controle = source.indexOf("refusDeRelectureEchue(");
+    const predecesseur = source.indexOf("const veille = await db.visaRule.findFirst");
+    expect(controle).toBeGreaterThan(0);
+    expect(controle).toBeLessThan(predecesseur);
+    // La passe programmée et la programmation rejouent le contrôle à leur horloge.
+    const programmation = readFileSync("src/server/regles/programmation.ts", "utf8");
+    expect(programmation).toMatch(/controlerLaPublication\(regle, publicateur, maintenant\)/u);
+    expect(programmation).toMatch(/motifDeLaPublicationProgrammee\(le, motif\),\s+maintenant,/u);
   });
 });

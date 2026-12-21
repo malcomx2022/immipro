@@ -4,7 +4,8 @@ import { echec } from "@/server/http/echecs";
 import { journaliser } from "@/server/acces/journal";
 import { getQueue, JOBS, poster } from "@/lib/queue";
 import { visaRulesSchema, peutEtrePubliee } from "@/domain/rules/schema";
-import { refusDuReferentiel } from "@/domain/backoffice/regle";
+import { refusDeRelectureEchue, refusDuReferentiel } from "@/domain/backoffice/regle";
+import { jourUtc } from "@/domain/rules/programmation";
 import {
   comparerLesVersions,
   relectureExigee,
@@ -70,6 +71,7 @@ export interface Publication {
 export async function controlerLaPublication(
   regle: VisaRule,
   publicateur: Publicateur,
+  maintenant: Date = new Date(),
 ): Promise<{ veille: VisaRule | null; comparaison: ReturnType<typeof comparerLesVersions> }> {
   if (!peutEtrePubliee(regle.sourceTier)) {
     throw echec("etat_incompatible", {
@@ -99,6 +101,23 @@ export async function controlerLaPublication(
   const refus = refusDuReferentiel(lu.data);
   if (refus !== null) {
     throw echec("etat_incompatible", { corps: refus });
+  }
+
+  /*
+    Une relecture échue (R-2, S.233). Sans ce refus, la version passait
+    `PUBLISHED` sans que le filtre candidat la serve, le prédécesseur
+    était archivé et la divergence envoyée : la destination disparaissait
+    par le geste qui devait la remettre en ligne. Le refus vient avant la
+    recherche du prédécesseur — rien n'est lu ni écrit pour une version
+    qui ne peut pas paraître — et renvoie au relevé, seul geste qui
+    avance la relecture (RG-14.4).
+  */
+  const echue = refusDeRelectureEchue(
+    regle.nextReviewAt.toISOString().slice(0, 10),
+    jourUtc(maintenant),
+  );
+  if (echue !== null) {
+    throw echec("etat_incompatible", { corps: echue });
   }
 
   /*
@@ -163,11 +182,17 @@ export async function publierLaRegle(
   regleId: string,
   publicateur: Publicateur,
   motif: string,
+  /**
+   * L'instant du contrôle de relecture. Les dates écrites restent celles
+   * de l'horloge réelle : une passe rejouée à une heure donnée ne doit pas
+   * antidater une mise en vigueur.
+   */
+  maintenant: Date = new Date(),
 ): Promise<Publication> {
   const regle = await db.visaRule.findUnique({ where: { id: regleId } });
   if (!regle) throw echec("introuvable");
 
-  const { veille, comparaison } = await controlerLaPublication(regle, publicateur);
+  const { veille, comparaison } = await controlerLaPublication(regle, publicateur, maintenant);
 
   const aujourdhui = new Date();
   await db.$transaction([

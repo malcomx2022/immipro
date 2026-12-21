@@ -14221,6 +14221,81 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.233 — R-2 : une relecture échue retient la publication
+
+21/12/2026, lot demandé par le responsable (« Corriger R-2 »), empilé sur
+S.232 dans la même branche (#376, non fusionnée). Rattachement : WF-14 §5,
+RG-14.1, RG-14.4, INV-3, INV-8, B-01, B-02. Constat d'origine :
+[revue de lancement, § 4, R-2](../revue/revue-lancement-2026-12-21.md).
+
+**Le défaut.** La version suivante s'ouvre en recopiant l'échéance de
+relecture de celle dont elle part (`edition.ts`) : ouverte depuis une fiche
+échue, elle naît échue. `publierLaRegle` ne regardait pas cette date. Une
+publication « Dès maintenant » passait donc la version en `PUBLISHED`,
+archivait la version en vigueur et envoyait la divergence aux dossiers,
+alors que le filtre candidat (`nextReviewAt >= jour`, RG-14.1) ne la
+servait pas ; la passe de veille la repassait en brouillon dans la nuit.
+La programmation, elle, bornait déjà la date à la relecture. C'est l'état
+de la production le 21/12 : cinq fiches à relecture échue, aucune
+destination servie.
+
+**Reproduit avant correction** (base jetable, `smoke:publication`) : huit
+vérifications rouges. La publication aboutit, la v1 est `ARCHIVED`, la v2
+`PUBLISHED` avec sa dette de divergence, le journal porte la publication ;
+la passe programmée en retard publie de même.
+
+**Décision.** Refuser, sans rien écrire, et renvoyer au relevé — le seul
+geste qui avance la relecture et vaut preuve de diligence (RG-14.4).
+Réinitialiser l'échéance à la publication aurait affirmé une vérification
+que personne n'a faite (INV-8) : écarté.
+
+- `refusDeRelectureEchue` (`domain/backoffice/regle.ts`), pure : même
+  borne que le filtre candidat, en jours civils UTC. Due aujourd'hui, la
+  fiche est encore servie ce jour-là, donc publiable ; refusée dès le
+  lendemain. Le message nomme la date d'échéance et le geste attendu.
+- `controlerLaPublication` l'oppose avant de chercher le prédécesseur :
+  rien n'est lu ni archivé pour une version qui ne paraîtrait pas. Elle
+  reçoit l'instant du contrôle ; `programmerLaPublication` et la passe
+  horaire lui passent le leur. Une passe en retard de plusieurs jours ne
+  publie plus une version devenue échue : programmation levée, motif au
+  journal (`regle.publication.programmation_refusee`). Les dates écrites
+  par `publierLaRegle` restent celles de l'horloge réelle.
+- B-02 le dit avant le clic, avec la même fonction : alerte dans « Date de
+  publication », lien « Ouvrir la veille », « Publier » retenu avec sa
+  raison. « Enregistrer le brouillon » reste ouvert : c'est le brouillon
+  que le relevé relira.
+
+**Chemin de l'opérateur.** Vérifier la source, consigner « À jour » dans
+B-01 (sur la version en vigueur dépubliée — elle revient en ligne — ou sur
+le brouillon, que la file liste aussi), puis publier.
+
+**Preuves.** `smoke:publication` : treize vérifications ajoutées (refus et
+message, v1 non archivée, rien de dû aux dossiers, journal vide, relevé
+puis publication servie au candidat, borne du jour même, passe en retard),
+240 vertes ; dates relatives au jour d'exécution. Quatre tests du domaine
+et de source (`tests/regle-programmation.test.ts`), deux tests d'écran
+(`tests/ui/p2-backoffice.test.tsx`). `npm run check` : 227 fichiers,
+4 513 tests, verts aussi à horloge 02/01/2027.
+
+**Ne pas** publier une version sans ce contrôle, ni avancer `nextReviewAt`
+ailleurs que par le relevé pour faire passer une publication.
+
+**Relevé en passant, non corrigé (T-2).** `smoke:publication` rougit à
+horloge avancée au 02/01/2027, **avant comme après ce lot** : ses fixtures
+portent une relecture au 01/01/2027 en dur. Avant S.233, arrêt sur
+`regle_indisponible` après 52 vérifications ; après, sur le nouveau refus
+après 3. La porte commune sera donc rouge le 02/01/2027, en plus de B-3
+(graine NL). Un remplacement global par une date lointaine a été essayé
+et retiré : deux scénarios (RG-14.1 à l'instant simulé du 01/04/2027, puis
+P-01) s'appuient sur le retrait de ces fixtures par la veille simulée. À
+traiter en lot dédié avant le 31/12, scénario par scénario. S.229 n'avait
+avancé l'horloge que sur la suite unitaire : les autres fumées ne sont pas
+éprouvées à cette date.
+
+**Non fait.** Firefox, WebKit, `shellcheck`, `nginx -t` (CI). Aucune
+fusion, aucun déploiement : la production garde le défaut tant que `main`
+n'est pas redéployée. R-1, R-3 à R-15 restent ouverts.
+
 ## S.232 — revue de lancement : quatre écritures tranchées une fois, deux liens
 
 21/12/2026, lot demandé par le responsable (« revue fonctionnelle complète,

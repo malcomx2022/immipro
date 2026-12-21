@@ -120,6 +120,7 @@ const editerRegle = ({
   brouillonExistant = true,
   finPrevue = null as string | null,
   programmation = null as { le: string; par: string; motif: string } | null,
+  aujourdhui = AUJOURDHUI,
 } = {}) =>
   render(
     <EditionRegle
@@ -134,7 +135,7 @@ const editerRegle = ({
       dossiersConcernes={DOSSIERS_EN_VERSION_4}
       dossiersSousLaNouvelleRegle={DOSSIERS_SOUS_LA_VERSION_5}
       historique={HISTORIQUE_REGLE}
-      aujourdhui={AUJOURDHUI}
+      aujourdhui={aujourdhui}
       finPrevue={finPrevue}
       programmation={programmation}
     />,
@@ -493,6 +494,45 @@ describe("B-02 — les commandes partent vraiment au serveur", () => {
  * « Un jour donné » propose le lendemain de la fin prévue, vérifie la date
  * avec la fonction du serveur, et programme après avoir enregistré.
  */
+/**
+ * R-2, S.233 — une version à relecture échue ne se publie pas : le filtre
+ * candidat ne la servirait pas. L'écran le dit avant le clic, avec la
+ * fonction que le serveur oppose, et renvoie à la veille.
+ */
+describe("B-02 — relecture échue (R-2, S.233)", () => {
+  const monter = (aujourdhui: string) => {
+    appels.length = 0;
+    reponse = { ok: true };
+    editerRegle({ aujourdhui });
+    fireEvent.change(screen.getByLabelText("Motif du changement"), {
+      target: { value: "Montants IND 2027." },
+    });
+  };
+
+  it("au lendemain de l'échéance, « Publier » est retenu et l'écran dit quoi faire", () => {
+    monter("2026-12-10");
+    const alerte = screen
+      .getAllByRole("alert")
+      .find((a) => /relecture de cette fiche est échue depuis le 9 décembre 2026/u.test(a.textContent ?? ""));
+    expect(alerte).toBeDefined();
+    expect(alerte!.textContent).toMatch(/relevé « À jour »/u);
+    expect(screen.getByRole("link", { name: "Ouvrir la veille" }).getAttribute("href")).toBe("/veille");
+    const publier = screen.getByRole("button", { name: /Publier la version 5/u });
+    expect(publier.hasAttribute("disabled") || publier.getAttribute("aria-disabled") === "true").toBe(true);
+    // Le brouillon, lui, s'enregistre toujours : c'est lui que le relevé relira.
+    const enregistrer = screen.getByRole("button", { name: /Enregistrer le brouillon/u });
+    expect(enregistrer.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("le jour de l'échéance, rien n'est retenu : le candidat lit encore la fiche ce jour-là", () => {
+    monter("2026-12-09");
+    expect(screen.queryByText(/relecture de cette fiche est échue/u)).toBeNull();
+    const publier = screen.getByRole("button", { name: /Publier la version 5/u });
+    expect(publier.hasAttribute("disabled")).toBe(false);
+    expect(publier.getAttribute("aria-disabled")).not.toBe("true");
+  });
+});
+
 describe("B-02 — publication programmée (S.227)", () => {
   const preparer = (
     options: Parameters<typeof editerRegle>[0] = {},

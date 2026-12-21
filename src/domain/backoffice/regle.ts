@@ -8,6 +8,7 @@ import {
   textesCandidat,
   type VisaRulesPayload,
 } from "@/domain/rules/schema";
+import { jourLisible } from "@/domain/rules/programmation";
 
 /**
  * Édition d'une règle versionnée — B-02, WF-14, INV-3 et INV-8.
@@ -354,6 +355,25 @@ export const estUnBrouillon = (v: VersionDeRegle): boolean =>
  */
 export const estEnVigueur = (v: VersionDeRegle): boolean =>
   v.publieeLe !== null && v.statut !== "ARCHIVED";
+
+/**
+ * Une version dont la relecture est échue ne se publie pas — R-2, S.233.
+ *
+ * Le filtre candidat ne sert pas une fiche à relecture dépassée (RG-14.1),
+ * et la passe de veille la repasse en brouillon. La publier quand même
+ * archivait la version en vigueur et prévenait les dossiers pour une
+ * version que personne ne lirait. Or la version suivante recopie
+ * l'échéance de celle dont elle part : ouverte depuis une fiche échue,
+ * elle naît échue, précisément quand on s'apprête à la publier.
+ *
+ * Même borne que le filtre candidat, en jours civils UTC : due
+ * aujourd'hui, la fiche est encore servie ce jour-là, donc publiable.
+ * Rend le refus à opposer, ou `null`.
+ */
+export function refusDeRelectureEchue(relectureLe: string, aujourdhui: string): string | null {
+  if (relectureLe >= aujourdhui) return null;
+  return `La relecture de cette fiche est échue depuis le ${jourLisible(relectureLe)} : publiée ainsi, elle ne s'afficherait pas au candidat (RG-14.1). Vérifie la source et consigne le relevé « À jour » de cette version dans la veille, puis publie.`;
+}
 
 /**
  * La ligne qu'un enregistrement écrit — ou celle qu'il faut ouvrir.

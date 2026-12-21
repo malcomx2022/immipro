@@ -2766,6 +2766,152 @@ try {
     verifier(v1Lue.status === "PUBLISHED", "la v1 n'est pas archivée");
   }
 
+  /*
+    R-2 (revue de lancement du 21/12/2026, S.233). La version suivante
+    s'ouvre en recopiant l'échéance de relecture de celle dont elle part :
+    ouverte depuis une fiche échue, elle naît échue. Publiée « dès
+    maintenant », elle passait `PUBLISHED` avec une relecture dépassée :
+    le filtre candidat (RG-14.1) ne la servait pas, la version en vigueur
+    était archivée, la divergence partait vers les dossiers, et la passe
+    de veille la repassait en brouillon dans la nuit. La destination
+    disparaissait par le geste même qui devait la remettre en ligne.
+
+    Les dates sont relatives au jour de l'exécution : une date en dur
+    ferait rougir la porte le jour où elle passe.
+  */
+  console.log("\nUne version à relecture échue ne se publie pas avant son relevé (R-2)");
+  {
+    const JOUR = 86_400_000;
+    const minuit = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    const COUPLE = { countryCode: "NL", visaType: "etudes_relecture_echue" };
+    const v1 = await db.visaRule.create({
+      data: {
+        ...COUPLE,
+        category: "ETUDES",
+        version: 1,
+        effectiveFrom: new Date("2026-01-01"),
+        rules: RULES as never,
+        sourceUrl: brute.sourceUrl,
+        sourceTier: "OFFICIEL",
+        verifiedAt: new Date("2026-01-01"),
+        verifiedBy: REDACTEUR.email,
+        nextReviewAt: new Date(minuit.getTime() - 10 * JOUR),
+        status: "PUBLISHED",
+        publishedAt: new Date("2026-01-01"),
+      },
+    });
+    await dossierPret(v1.id);
+    await depublierLesFichesEchues(new Date());
+
+    const ecrit = await enregistrerLesTextes(
+      v1.id,
+      {
+        champ: "textes",
+        libelleCandidat: "Études aux Pays-Bas (relue)",
+        reserveCandidat: "Une réserve reformulée",
+      },
+      { email: REDACTEUR.email },
+    );
+    const nee = await db.visaRule.findUniqueOrThrow({ where: { id: ecrit.id } });
+    verifier(
+      nee.status === "DRAFT" && nee.nextReviewAt < minuit,
+      "la version suivante naît avec l'échéance dépassée de celle dont elle part",
+    );
+
+    const refus = await publierLaRegle(ecrit.id, AUTRE, "Publication avant relevé")
+      .then(() => "publiée")
+      .catch((e: unknown) => (e as { echec?: { corps?: string } }).echec?.corps ?? String(e));
+    verifier(
+      /relecture/iu.test(refus) && /À jour/u.test(refus) && /veille/iu.test(refus),
+      `la publication immédiate est refusée, et le refus dit quoi faire (${refus.slice(0, 90)})`,
+    );
+    const v1Apres = await db.visaRule.findUniqueOrThrow({ where: { id: v1.id } });
+    const v2Apres = await db.visaRule.findUniqueOrThrow({ where: { id: ecrit.id } });
+    verifier(v1Apres.status !== "ARCHIVED", `la version en vigueur n'est pas archivée (${v1Apres.status})`);
+    verifier(
+      v2Apres.status === "DRAFT" && v2Apres.publishedAt === null && v2Apres.divergenceDueAt === null,
+      `rien n'est publié ni dû aux dossiers (${v2Apres.status})`,
+    );
+    verifier(
+      (await db.auditLog.count({
+        where: { action: "regle.publication", target: `visaRule:${ecrit.id}` },
+      })) === 0,
+      "et le journal ne porte aucune publication",
+    );
+
+    await consignerLeReleve(ecrit.id, "A_JOUR", undefined, REDACTEUR);
+    const publiee = await publierLaRegle(ecrit.id, AUTRE, "Relevé de la source du jour");
+    verifier(publiee.archivee === v1.id, "après le relevé « À jour », la publication remplace la v1");
+    const servies = (await reglesPubliees(new Date())).filter(
+      (r) => r.visaType === COUPLE.visaType,
+    );
+    verifier(
+      servies.length === 1 && servies[0]!.id === ecrit.id,
+      `et la version publiée est celle que le candidat lit (${servies.length})`,
+    );
+
+    // La borne : une relecture due aujourd'hui n'est pas échue, le filtre
+    // candidat la sert encore ce jour-là.
+    const v3 = await db.visaRule.create({
+      data: {
+        ...COUPLE,
+        category: "ETUDES",
+        version: 3,
+        effectiveFrom: new Date("2026-01-01"),
+        rules: RULES as never,
+        sourceUrl: brute.sourceUrl,
+        sourceTier: "OFFICIEL",
+        verifiedAt: new Date(),
+        verifiedBy: REDACTEUR.email,
+        nextReviewAt: minuit,
+        status: "DRAFT",
+      },
+    });
+    const duJour = await publierLaRegle(v3.id, AUTRE, "Relecture due ce jour");
+    verifier(duJour.publiee === v3.id, "une relecture due aujourd'hui se publie encore");
+    verifier(
+      (await reglesPubliees(new Date())).some((r) => r.id === v3.id),
+      "et le candidat la lit ce jour-là",
+    );
+
+    /*
+      La passe programmée rejoue le contrôle le jour où elle publie. Une
+      programmation ne dépasse jamais la relecture ; mais une passe en
+      retard de plusieurs jours peut la trouver échue.
+    */
+    const v4 = await db.visaRule.create({
+      data: {
+        ...COUPLE,
+        category: "ETUDES",
+        version: 4,
+        effectiveFrom: new Date("2026-01-01"),
+        rules: RULES as never,
+        sourceUrl: brute.sourceUrl,
+        sourceTier: "OFFICIEL",
+        verifiedAt: new Date(),
+        verifiedBy: REDACTEUR.email,
+        nextReviewAt: new Date(minuit.getTime() + 2 * JOUR),
+        status: "DRAFT",
+      },
+    });
+    const demain = new Date(minuit.getTime() + JOUR).toISOString().slice(0, 10);
+    await programmerLaPublication(v4.id, AUTRE, "Relais programmé", demain);
+    const enRetard = await publierLesProgrammations(new Date(minuit.getTime() + 5 * JOUR));
+    const v4Lue = await db.visaRule.findUniqueOrThrow({ where: { id: v4.id } });
+    verifier(
+      enRetard.refusees.includes(v4.id) && v4Lue.status === "DRAFT" && v4Lue.publicationPrevueLe === null,
+      "une passe programmée en retard ne publie pas une relecture échue entre-temps",
+    );
+    const consigne = await db.auditLog.findFirst({
+      where: { action: "regle.publication.programmation_refusee", target: `visaRule:${v4.id}` },
+    });
+    verifier(/relecture/iu.test(consigne?.reason ?? ""), "et le journal dit pourquoi");
+    verifier(
+      (await db.visaRule.findUniqueOrThrow({ where: { id: v3.id } })).status === "PUBLISHED",
+      "la version en vigueur reste en ligne",
+    );
+  }
+
 } catch (erreur) {
   console.error(`\n✗ ${erreur instanceof Error ? erreur.stack : String(erreur)}`);
   echecs.push("exception");

@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.233 — R-2 : une relecture échue retient la publication — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-2 »), empilé sur S.232
+(#376). Une version ouverte depuis une fiche échue recopie son échéance :
+publiée « Dès maintenant », elle passait `PUBLISHED` sans être servie
+(RG-14.1), archivait la version en vigueur et prévenait les dossiers.
+`refusDeRelectureEchue` (domaine, borne du filtre candidat, jour UTC) est
+opposé par `controlerLaPublication` avant tout, rejoué par la
+programmation et la passe horaire à leur horloge ; B-02 le dit avant le
+clic et renvoie à la veille. Le relevé « À jour » reste le seul geste qui
+avance la relecture : ne pas la réinitialiser à la publication (INV-8).
+Rouge avant : huit vérifications de `smoke:publication`. T-2, non
+corrigé : cette fumée rougit au 02/01/2027 (fixtures à relecture au
+01/01/2027 en dur), avant comme après ce lot ; lot dédié avant le 31/12.
+Lire le registre, entrée S.233.
+
 ### S.232 — revue de lancement, quatre écritures tranchées une fois — 21/12/2026
 
 Lot demandé par le responsable (revue complète écrans et backend, tests
