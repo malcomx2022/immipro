@@ -12,6 +12,7 @@ import { COOKIE_SESSION, lireSession, type Acteur } from "@/server/securite/sess
 import { journaliser } from "@/server/acces/journal";
 import { exigeSecondFacteur, rolesAuMoins, type RoleDeCompte } from "@/domain/comptes/hierarchie";
 import { SECOND_FACTEUR_REQUIS } from "@/domain/comptes/deux-facteurs";
+import { ADRESSE_NON_VERIFIEE } from "@/domain/echecs/catalogue";
 
 /**
  * Composition d'une route d'API.
@@ -202,10 +203,8 @@ export function route<C = undefined, Q = undefined>(
           throw echec("etat_incompatible", { corps: SECOND_FACTEUR_REQUIS });
         }
         if (definition.acces === "candidat_verifie" && !acteur.emailVerifie) {
-          throw echec("etat_incompatible", {
-            corps:
-              "Ton adresse email n'est pas encore confirmée. Le code t'a été envoyé à l'inscription.",
-          });
+          // R-5 : le refus mène à l'écran qui confirme et renvoie le code.
+          throw echec("etat_incompatible", ADRESSE_NON_VERIFIEE);
         }
       } else if (definition.acces === "public" && definition.limite !== "webhook") {
         // Une route publique lit tout de même la session quand elle existe :

@@ -14221,6 +14221,51 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.238 — R-5 : le refus d'adresse non vérifiée mène à la vérification
+
+21/12/2026, lot demandé par le responsable (« Corriger R-5 »). Base
+`2fee841` (#378 fusionnée). Rattachement : WF-02 (A-03, vérification de
+l'adresse) ; DOC-12 §16, règles 1 et 4 ; règle « un message d'échec est
+toujours actionnable ».
+
+**Le défaut.** Treize routes exigent une adresse vérifiée
+(`candidat_verifie` : ouverture de dossier, dépôt, paiement, reçu,
+rendez-vous, clôture…). Le composeur leur opposait « Ton adresse email
+n'est pas encore confirmée. Le code t'a été envoyé à l'inscription. »
+sous le titre et l'action d'`etat_incompatible` (« Revenir au dossier »).
+Aucun lien vers la vérification, aucun moyen de redemander un code égaré
+ou périmé : le candidat devait connaître l'adresse de l'écran.
+
+**Reproduit rouge** : `tests/refus-adresse-non-verifiee.test.tsx`, cinq
+tests sur sept en échec avant.
+
+**Corrigé.**
+
+- `domain/echecs/catalogue.ts` : un échec peut porter un `lien`
+  (`LienDEchec` : adresse, libellé, retour à l'écran courant).
+  `ADRESSE_NON_VERIFIEE` dit le fait, que le code se redemande, et mène
+  à `/verification` ; l'action devient « Vérifier mon adresse ».
+- `EchecHttp` accepte `action` et `lien` ; `pourCandidat` et
+  `pourOperateur` les transmettent. Le composeur oppose cette constante.
+- `BlocEchec` rend le lien (`LienDeLEchec`) pour tous les écrans à la
+  fois, avec `?suite=` vers l'écran courant quand il est interne :
+  l'écran de vérification y ramène, comme après la connexion.
+- `versLaVerification` (domaine, `suite.ts`) : un seul constructeur,
+  repris par `destinationApresConnexion`.
+
+**Preuves.** Sept tests (contrat, composeur, suite, rendu du bloc).
+Aucun parcours navigateur ajouté : aucun parcours existant ne garde un
+candidat non vérifié jusqu'à une route protégée ; non éprouvé en
+navigateur.
+
+**Écarts restants.** Pas de bandeau permanent pour un compte non
+vérifié : le lien n'apparaît qu'au refus. Les écrans qui rendent un
+échec sans `BlocEchec` (connexion, second facteur, échec de paiement,
+aperçu de pièce) n'appellent aucune route `candidat_verifie`.
+
+**À ne pas refaire.** Ne pas écrire l'adresse de la vérification dans un
+écran ; ne pas opposer ce refus sans son lien.
+
 ## S.237 — R-4 : l'ouverture de dossier ne choisit pas la destination
 
 21/12/2026, lot demandé par le responsable (« Corriger R-4 »). Base

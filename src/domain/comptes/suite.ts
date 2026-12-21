@@ -62,6 +62,16 @@ export const ACCUEIL_CANDIDAT = "/tableau-de-bord";
  * lien : l'équipe tapait l'adresse à la main. Un candidat, ou un rôle
  * inconnu, arrive sur le tableau de bord, comme avant.
  */
+/**
+ * L'écran de vérification, avec le retour à la page d'où l'on vient quand
+ * elle est interne. Un seul constructeur pour la connexion et pour le lien
+ * d'un refus (R-5) : les deux doivent ramener au même endroit.
+ */
+export function versLaVerification(suite: string | null | undefined): string {
+  const retour = suiteInterne(suite);
+  return retour ? `/verification?suite=${encodeURIComponent(retour)}` : "/verification";
+}
+
 export function destinationApresConnexion(
   suite: string | null | undefined,
   emailVerifie: boolean,
@@ -69,7 +79,7 @@ export function destinationApresConnexion(
 ): string {
   const retour = suiteInterne(suite);
   if (!emailVerifie) {
-    return retour ? `/verification?suite=${encodeURIComponent(retour)}` : "/verification";
+    return versLaVerification(retour);
   }
   if (retour) return retour;
   return role && estRole(role) && estInterne(role) ? ACCUEIL_INTERNE : ACCUEIL_CANDIDAT;

@@ -77,6 +77,19 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.238 — R-5 : le refus d'adresse non vérifiée mène à la vérification — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-5 »). Base `2fee841` (#378
+fusionnée). Treize routes `candidat_verifie` opposaient « Ton adresse
+email n'est pas encore confirmée » sous l'action « Revenir au dossier »,
+sans lien ni moyen de redemander le code. Un échec peut désormais porter
+un `lien` (`LienDEchec`, catalogue du domaine) ; `ADRESSE_NON_VERIFIEE`
+mène à `/verification`, `BlocEchec` le rend pour tous les écrans, avec
+retour à l'écran courant (`suiteInterne`). Ne pas écrire l'adresse de la
+vérification dans un écran, ne pas opposer ce refus sans son lien. Rouge
+avant (cinq tests). Non éprouvé en navigateur ; pas de bandeau. Lire le
+registre, entrée S.238.
+
 ### S.237 — R-4 : l'ouverture ne choisit pas la destination — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-4 »). Base `570f791` (#377
