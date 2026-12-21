@@ -77,6 +77,20 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.239 — R-6 : le profil ne promet rien sur la checklist — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-6 »), empilé sur S.238
+(#379). C-02 disait « Ta checklist tient compte de toutes ces
+informations », « Chaque champ rempli affine ta checklist » et « Ton
+parcours sert à adapter ta checklist » ; la checklist vient de la seule
+règle figée (INV-3) et `Profile` n'est lu que par le profil, la
+portabilité et la suppression. Les trois phrases sont retirées : C-02 dit
+qu'aucun champ n'est obligatoire et que la checklist vient de la
+procédure choisie. Un test garde la liste des lecteurs de `Profile` : ne
+pas annoncer un effet du profil tant que rien ne le lit. Brancher le
+profil reste une décision de produit. Rouge avant (trois tests). Lire le
+registre, entrée S.239.
+
 ### S.238 — R-5 : le refus d'adresse non vérifiée mène à la vérification — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-5 »). Base `2fee841` (#378

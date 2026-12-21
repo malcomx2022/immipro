@@ -14221,6 +14221,45 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.239 — R-6 : le profil ne promet rien sur la checklist
+
+21/12/2026, lot demandé par le responsable (« Corriger R-6 »), empilé sur
+S.238 (#379). Rattachement : C-02, WF-02 ; INV-3.
+
+**Le défaut.** C-02 annonçait trois fois un effet du profil sur la
+checklist : « Profil complet. Ta checklist tient compte de toutes ces
+informations. », « Chaque champ rempli affine ta checklist. » et « Ton
+parcours sert à adapter ta checklist ». La checklist vient de la seule
+règle figée à l'ouverture (INV-3) ; `Profile` n'est lu que par l'écran du
+profil, la portabilité et la suppression.
+
+**Reproduit rouge** : `tests/profil-sans-promesse-de-checklist.test.tsx`,
+trois tests sur quatre en échec avant.
+
+**Corrigé.** Issue retenue : retirer la promesse. Brancher le profil sur
+la checklist est une décision de produit (quelles règles liraient le
+diplôme ou la langue), pas une correction.
+
+- `libelleAvancementProfil` : « Profil complet. Tu peux le modifier à tout
+  moment. » ; « Il manque N champs. Aucun n'est obligatoire : ta checklist
+  vient de la procédure choisie. »
+- Pied de C-02 : « Ton parcours reste dans ton compte : ImmiPro ne le
+  transmet jamais à une administration chargée des visas, et ta checklist
+  ne dépend que de la procédure choisie. »
+- Deux tests existants attendaient les phrases fautives
+  (`tests/dossiers.test.ts`, `tests/ui/p0-dossier1.test.tsx`) : attentes
+  corrigées, le défaut étant le texte lui-même.
+- Garde : seuls trois fichiers de `src/server` lisent `Profile`. Le jour
+  où le profil est branché, ce test rougit et la phrase se réécrit avec
+  sa preuve.
+
+**Écarts restants.** Le profil reste sans usage au-delà de l'affichage,
+de la portabilité et de la suppression : à décider par le responsable
+(le brancher, ou le réduire). Non éprouvé en navigateur.
+
+**À ne pas refaire.** Ne pas annoncer un effet du profil sur la
+checklist tant que rien ne le lit.
+
 ## S.238 — R-5 : le refus d'adresse non vérifiée mène à la vérification
 
 21/12/2026, lot demandé par le responsable (« Corriger R-5 »). Base
