@@ -14221,6 +14221,49 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.237 — R-4 : l'ouverture de dossier ne choisit pas la destination
+
+21/12/2026, lot demandé par le responsable (« Corriger R-4 »). Base
+`570f791` (#377 fusionnée). Rattachement : C-05 ; WF-04 ; INV-3 ; O-1.
+
+**Le défaut.** `/dossiers/nouveau` sans destination, ou avec une
+destination qui n'est plus servie, retenait la première fiche publiée
+(`(await fichesPubliees()).fiches[0]`) et l'écran disait « Ta destination
+est choisie ». Le comparateur, la confirmation de paiement (« Ouvrir un
+autre dossier ») et `lienOuvrirUnDossier` sans fiche y mènent sans
+destination. Le dossier fige la règle ouverte (INV-3) : la plateforme
+choisissait la procédure à la place du candidat, par ordre de liste.
+
+**Reproduit rouge** : `tests/ouverture-sans-destination.test.tsx`, en
+échec avant (la page lisait `fiches[0]`, ni décision ni écran de choix).
+
+**Corrigé.**
+
+- `domain/destinations/ouverture.ts`, `ouvertureDemandee` : « choisie »
+  seulement si la destination est demandée **et** servie ; sinon « à
+  choisir », en disant si une destination demandée est introuvable ;
+  « aucune » quand rien n'est publié. Une seule fiche publiée ne vaut pas
+  un choix fait.
+- `ChoixDeDestination` (C-05) : « Quel dossier veux-tu ouvrir ? », une
+  ligne par procédure servie, pays et intitulé (O-1), chacune menant à
+  `/dossiers/nouveau?destination=<slug>` ; lien vers le comparateur. Rien
+  n'est créé avant le formulaire de date.
+- La page ne lit plus `fiches[0]`. Les appelants sont inchangés : ils
+  arrivent sans destination, et c'est l'écran qui demande.
+
+**Preuves.** Neuf tests (décision, garde de source, écran) ; parcours
+WF-03 étendu : arrivée depuis le comparateur sur le choix, autant de
+lignes que de règles servies, formulaire après le choix, destination
+inconnue ramenée au choix avec son message, aucun dossier créé.
+
+**Écarts restants.** L'état « aucune destination ouverte » est inchangé.
+La route `POST /api/dossiers` refusait déjà une destination non servie ;
+elle n'est pas touchée.
+
+**À ne pas refaire.** Ne pas retenir une fiche par défaut sur C-05, même
+quand une seule est publiée ; ne pas afficher « Ta destination est
+choisie » sans destination demandée et servie.
+
 ## S.236 — R-3 : la fiche suit la catégorie de la procédure
 
 21/12/2026, lot demandé par le responsable (« Corriger R-3 »). Base

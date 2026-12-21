@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { ChoixDeDestination } from "./ChoixDeDestination";
 import { OuvertureDossier } from "./OuvertureDossier";
+import { ouvertureDemandee } from "@/domain/destinations/ouverture";
 import { fichesPubliees, ficheParSlugPubliee } from "@/server/lecture/destinations";
 import { reglePubliieParSlug, payload } from "@/server/acces/regles";
 import { exigerCandidat } from "@/server/securite/page";
@@ -15,6 +17,10 @@ import { exigerCandidat } from "@/server/securite/page";
  * saisie n'a pas à connaître le référentiel, et les trois pièces montrées
  * sont les trois premières pièces obligatoires de la règle, pas une liste
  * écrite à la main qui divergerait de la checklist réellement créée.
+ *
+ * R-4, S.237 — sans destination demandée et servie, la page propose le
+ * choix. Elle ne retient jamais une fiche à la place du candidat : le
+ * dossier fige la règle qu'il ouvre (INV-3).
  */
 export const dynamic = "force-dynamic";
 
@@ -31,12 +37,17 @@ export default async function PageNouveauDossier({
   await exigerCandidat("/dossiers/nouveau");
   const { destination } = await searchParams;
 
-  const fiche =
-    (destination ? await ficheParSlugPubliee(destination) : null) ??
-    (await fichesPubliees()).fiches[0] ??
-    null;
+  const ouverture = ouvertureDemandee(
+    destination,
+    destination ? await ficheParSlugPubliee(destination) : null,
+    (await fichesPubliees()).fiches,
+  );
 
-  if (!fiche) return <OuvertureDossier fiche={null} apercu={[]} />;
+  if (ouverture.etat === "aucune") return <OuvertureDossier fiche={null} apercu={[]} />;
+  if (ouverture.etat === "a_choisir") {
+    return <ChoixDeDestination fiches={ouverture.fiches} introuvable={ouverture.introuvable} />;
+  }
+  const { fiche } = ouverture;
 
   const regle = await reglePubliieParSlug(fiche.slug);
   const apercu = regle
