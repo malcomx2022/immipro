@@ -2,7 +2,7 @@ import { route } from "@/server/http/route";
 import { DETAIL_AVIS_MAL_FORME, lireLaCritique } from "@/domain/redaction/commande";
 import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
-import { pieceARediger, reponsesDeLEntretien } from "@/server/lecture/redaction";
+import { pieceAEcrire, reponsesDeLEntretien } from "@/server/lecture/redaction";
 import {
   reserverLaRelecture,
   commencerLaRelecture,
@@ -50,7 +50,7 @@ export const POST = route({
   /** Un appel au modèle et un débit de quota : exactement le périmètre du régime. */
   limite: "sensible",
   async traiter({ params, acteur }) {
-    const piece = await pieceARediger(params.id!, params.type!, acteur!.id);
+    const piece = await pieceAEcrire(params.id!, params.type!, acteur!.id);
     // Arbitrage S.80 : l'analyse critique est un droit des packs Dossier et
     // Dossier Pro. Avant le débit, avant l'appel ; les recoupements
     // déterministes, eux, restent calculés pour tous à la lecture.

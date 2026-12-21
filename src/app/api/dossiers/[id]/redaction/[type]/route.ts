@@ -2,7 +2,7 @@ import { z } from "zod";
 import { route } from "@/server/http/route";
 import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
-import { pieceARediger } from "@/server/lecture/redaction";
+import { pieceAEcrire } from "@/server/lecture/redaction";
 import { reponseAConserver } from "@/domain/redaction/entretien";
 
 /**
@@ -22,7 +22,7 @@ import { reponseAConserver } from "@/domain/redaction/entretien";
  * n'a jamais été posée. C'est la règle de B-02 — l'écran envoie ce qu'il
  * édite, le serveur recolle le reste.
  *
- * `pieceARediger` porte la garde : elle filtre sur `application.userId`
+ * `pieceAEcrire` porte la garde : elle filtre sur `application.userId`
  * et ne rend que les pièces dont le remède est « rédiger ». Un dossier
  * qui n'est pas le sien, ou une pièce qui ne se rédige pas, tombent donc
  * en « introuvable » sans qu'une seconde vérification soit écrite ici —
@@ -46,7 +46,7 @@ export const PUT = route({
     reponse: z.string().max(5000),
   }),
   async traiter({ corps, params, acteur }) {
-    const piece = await pieceARediger(params.id!, params.type!, acteur!.id);
+    const piece = await pieceAEcrire(params.id!, params.type!, acteur!.id);
     const question = piece.questions[corps.rang];
     if (!question) {
       throw echec("introuvable", {

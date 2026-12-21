@@ -1,7 +1,7 @@
 import { Prisma, type Application } from "@prisma/client";
 import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
-import { estFige, miseEnEtat } from "@/domain/dossiers/etat";
+import { ETATS_OUVERTS, estFige, miseEnEtat } from "@/domain/dossiers/etat";
 import { PURGE_JOURS, type IssueDemarche } from "@/domain/dossiers/cloture";
 import { MENTION_EN_PAUSE } from "@/domain/dossiers/dossier";
 import { dateDePurge } from "@/server/acces/dossiers";
@@ -469,6 +469,15 @@ export async function confirmerLInstruction(
   return { dossier: maj, jusquAu };
 }
 
+/**
+ * Les états depuis lesquels une issue se déclare : un dossier en cours, ou
+ * déposé. Un dossier clôturé, abandonné ou archivé a déjà sa date de purge.
+ */
+export const ETATS_A_CLOTURER: readonly Application["status"][] = [...ETATS_OUVERTS, "SOUMIS"];
+
+export const DOSSIER_DEJA_CLOTURE =
+  "Ce dossier est déjà clôturé. L'issue déclarée et la date de suppression des pièces restent celles annoncées ce jour-là.";
+
 export interface ClotureEnregistree {
   dossier: Application;
   purgeLe: Date;
@@ -496,9 +505,18 @@ export async function cloturerLeDossier(
   detail: string | null,
   maintenant: Date = new Date(),
 ): Promise<ClotureEnregistree> {
+  /*
+    S.232 — une clôture se prononce une fois. L'écriture ne lisait que la
+    propriété : rejouée sur un dossier déjà clôturé, elle repoussait de
+    trente jours une purge « annoncée comme une garantie » (RG-10.2) et
+    réécrivait l'issue ; sur un dossier archivé, déjà purgé, elle le
+    rouvrait avec une purge qu'aucune passe n'exécute plus. La condition
+    est dans l'écriture, comme pour le dépôt déclaré : deux clôtures
+    simultanées n'en laissent qu'une.
+  */
   const purgeLe = dateDePurge(maintenant);
-  const maj = await db.application.update({
-    where: { id: dossier.id },
+  const prise = await db.application.updateMany({
+    where: { id: dossier.id, status: { in: [...ETATS_A_CLOTURER] } },
     data: {
       ...miseEnEtat("ISSUE_DECLAREE", dossier, maintenant),
       issue,
@@ -506,6 +524,10 @@ export async function cloturerLeDossier(
       purgeDueAt: purgeLe,
     },
   });
+  if (prise.count === 0) {
+    throw echec("etat_incompatible", { corps: DOSSIER_DEJA_CLOTURE });
+  }
+  const maj = await db.application.findUniqueOrThrow({ where: { id: dossier.id } });
   return { dossier: maj, purgeLe, purgeDansJours: PURGE_JOURS };
 }
 

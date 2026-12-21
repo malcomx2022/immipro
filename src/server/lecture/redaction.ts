@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
 import type { PieceRedigeable } from "@/domain/redaction/entretien";
 import type { Version, Paragraphe } from "@/domain/redaction/versions";
+import { estFige } from "@/domain/dossiers/etat";
 import type { Remarque, GenreRemarque, Ecart } from "@/domain/redaction/relecture";
 import {
   AUCUN_RECOUPEMENT,
@@ -46,6 +47,8 @@ export interface PieceARediger extends PieceRedigeable {
   reponsesEnregistrees: number;
   /** Version la plus récente, s'il y en a une. */
   dernierRang: number | null;
+  /** Dossier déposé, clôturé ou archivé : la pièce se lit et s'exporte, elle ne s'écrit plus. */
+  fige: boolean;
 }
 
 /**
@@ -63,7 +66,7 @@ export async function piecesARediger(
     include: {
       _count: { select: { interview: true } },
       versions: { orderBy: { rank: "desc" }, take: 1, select: { rank: true } },
-      application: { select: { visaRule: { select: { countryCode: true } } } },
+      application: { select: { status: true, visaRule: { select: { countryCode: true } } } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -85,6 +88,7 @@ export async function piecesARediger(
           : null,
         reponsesEnregistrees: d._count.interview,
         dernierRang: d.versions[0]?.rank ?? null,
+        fige: estFige(d.application.status),
       },
     ];
   });
@@ -98,6 +102,27 @@ export async function pieceARediger(
   const trouvee = (await piecesARediger(applicationId, userId)).find((p) => p.type === type);
   if (!trouvee) throw echec("introuvable");
   return trouvee;
+}
+
+/**
+ * La pièce, pour une écriture — S.232.
+ *
+ * Réponse d'entretien, version et relecture passaient par `pieceARediger`,
+ * qui ne lit que la propriété : un dossier déposé ou clôturé gardait une
+ * lettre modifiable, la mise en forme et la relecture y débitaient encore
+ * le quota, et sur un dossier déjà purgé le texte écrit n'était plus jamais
+ * repris par la purge, qui ne relit pas un dossier portant `purgedAt`
+ * (INV-5). Le refus est celui du dépôt d'une pièce (`exigerModifiable`) :
+ * la lecture et l'export restent ouverts.
+ */
+export async function pieceAEcrire(
+  applicationId: string,
+  type: string,
+  userId: string,
+): Promise<PieceARediger> {
+  const piece = await pieceARediger(applicationId, type, userId);
+  if (piece.fige) throw echec("dossier_fige");
+  return piece;
 }
 
 /** Réponses déjà données, pour que l'entretien reprenne où il s'est arrêté. */

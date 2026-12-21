@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BlocEchec } from "@/components/ui/BlocEchec";
 import { Button } from "@/components/ui/Button";
 import { CHAMP_CONTROLE } from "@/components/ui/champ";
@@ -13,6 +13,7 @@ import { GestionDuRole } from "./GestionDuRole";
 import { GestionDuSecondFacteur } from "./GestionDuSecondFacteur";
 import { LIBELLE_ROLE, type RoleDeCompte } from "@/domain/comptes/hierarchie";
 import type { EchecCandidat } from "@/server/http/echecs";
+import type { EchecRecu } from "@/lib/api";
 import { Filtres } from "@/components/admin/Filtres";
 import { ListeSelectionnable } from "@/components/admin/ListeSelectionnable";
 import { MENTION_AUDIT } from "@/domain/backoffice/navigation";
@@ -21,16 +22,21 @@ import {
   FILTRES_COMPTE,
   LIBELLE_FILTRE_COMPTE,
   LIBELLE_STATUT_COMPTE,
+  MENTION_RECHERCHE_TRONQUEE,
   actionsPour,
   diagnostiquerRecherche,
   messageDeRelance,
   filtrerComptes,
+  mentionDEtendue,
   obstacleALActionCompte,
+  rechercheEnBase,
   resumeComptes,
+  reunirLesComptes,
   suspensionReservee,
   type ActionCompte,
   type BilanRelanceSuppression,
   type Compte,
+  type EtendueDesComptes,
   type FiltreCompte,
 } from "@/domain/backoffice/comptes";
 import { jourEnFrancais } from "@/domain/format/moment";
@@ -67,12 +73,28 @@ import { cn } from "@/lib/utils";
  * « Exporter la sélection » est parti pour la raison de Q.A : aucun code
  * d'export n'existe dans le dépôt, et un bouton qui promet un fichier
  * qu'aucune ligne ne produit vaut moins qu'une absence.
+ *
+ * ── La recherche atteint tous les comptes — R-1, S.235 ──────────────────
+ *
+ * L'écran recevait les cinquante comptes les plus récents et cherchait
+ * dans ceux-là : un compte plus ancien n'existait plus pour l'opérateur,
+ * et rien ne le disait. Quand la base compte plus de comptes que la liste
+ * reçue (`etendue`), la recherche part à la route, qui interroge tous les
+ * comptes ; ce qu'elle ramène rejoint la liste, et les filtres comme le
+ * diagnostic s'y appliquent sans changer. L'écran dit ce qu'il porte, et
+ * dit quand la recherche elle-même en laisse.
  */
 export function Utilisateurs({
-  comptes,
+  comptes: page,
+  etendue,
   acteur,
 }: {
   comptes: readonly Compte[];
+  /**
+   * Ce que la base compte — R-1, S.235. Absente, la liste reçue est tenue
+   * pour complète et la recherche reste dans l'écran.
+   */
+  etendue?: EtendueDesComptes;
   /**
    * L'opérateur connecté — S.210. Il décide des gestes offerts : rôle et
    * création pour le super-administrateur, suspension d'un compte interne
@@ -92,6 +114,48 @@ export function Utilisateurs({
   const [fait, setFait] = useState<{ texte: string; achevee: boolean } | null>(null);
   /** L'action dont le second clic est attendu (S.214) : rien n'est parti. */
   const [enAttente, setEnAttente] = useState<ActionCompte["cle"] | null>(null);
+
+  /** Ce que la dernière recherche en base a répondu, et à quelle demande. */
+  const [reponse, setReponse] = useState<
+    | { cle: string; comptes: readonly Compte[]; tronquee: boolean }
+    | { cle: string; echec: EchecRecu }
+    | null
+  >(null);
+  /** Avancé après chaque action : ce que la recherche a ramené est relu. */
+  const [relu, setRelu] = useState(0);
+
+  const requete = recherche.trim();
+  const enBase = rechercheEnBase(page.length, etendue, recherche);
+  const cle = `${relu}:${requete}`;
+  useEffect(() => {
+    if (!enBase) return;
+    let actif = true;
+    // Un délai court : la demande part quand la frappe s'arrête.
+    const minuterie = setTimeout(() => {
+      void appeler<{ comptes: Compte[]; tronquee: boolean }>(
+        `/api/admin/utilisateurs?recherche=${encodeURIComponent(requete)}`,
+      ).then((resultat) => {
+        if (!actif) return;
+        setReponse(
+          resultat.ok
+            ? { cle, comptes: resultat.donnees.comptes, tronquee: resultat.donnees.tronquee }
+            : { cle, echec: resultat.echec },
+        );
+      });
+    }, 300);
+    return () => {
+      actif = false;
+      clearTimeout(minuterie);
+    };
+  }, [enBase, requete, cle]);
+
+  const trouves = enBase && reponse && "comptes" in reponse ? reponse.comptes : [];
+  const rechercheEnCours = enBase && reponse?.cle !== cle;
+  const echecDeRecherche =
+    enBase && reponse?.cle === cle && "echec" in reponse ? reponse.echec : null;
+  const tronquee = enBase && reponse?.cle === cle && "comptes" in reponse && reponse.tronquee;
+  const comptes = reunirLesComptes(page, trouves);
+  const mention = mentionDEtendue(page.length, etendue);
 
   const visibles = filtrerComptes(comptes, filtre, recherche);
   const retenu = visibles.find((c) => c.id === selection) ?? visibles[0];
@@ -148,13 +212,14 @@ export function Utilisateurs({
       setFait({ texte: action.confirmation, achevee: true });
     }
     router.refresh();
+    setRelu((n) => n + 1);
   }
 
   return (
     <div className="flex flex-col">
       <EnteteAdmin
         titre="Utilisateurs"
-        resume={resumeComptes(comptes)}
+        resume={resumeComptes(page, etendue)}
       />
 
       <div className="flex flex-col gap-4 p-6">
@@ -170,7 +235,7 @@ export function Utilisateurs({
             libelles={LIBELLE_FILTRE_COMPTE}
             actif={filtre}
             onChangement={setFiltre}
-            compteur={`${visibles.length} sur ${comptes.length}`}
+            compteur={`${visibles.length} sur ${Math.max(etendue?.inscrits ?? 0, comptes.length)}`}
           />
           <label className="flex items-center gap-2 text-14 text-ink-700">
             <span>Rechercher</span>
@@ -182,6 +247,19 @@ export function Utilisateurs({
             />
           </label>
         </div>
+
+        {mention ? <p className="max-w-lecture text-pretty text-13 text-ink-700">{mention}</p> : null}
+        {rechercheEnCours ? (
+          <p role="status" className="text-13 text-ink-700">
+            Recherche dans tous les comptes…
+          </p>
+        ) : null}
+        {tronquee ? (
+          <p role="status" className="max-w-lecture text-pretty text-13 text-ink-900">
+            {MENTION_RECHERCHE_TRONQUEE}
+          </p>
+        ) : null}
+        {echecDeRecherche ? <BlocEchec echec={echecDeRecherche} annonce /> : null}
 
         <div className="flex gap-4">
           <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-ink-300 bg-white">
@@ -201,7 +279,14 @@ export function Utilisateurs({
                 </div>
               }
               vide={
-                diagnostic ? (
+                rechercheEnCours || echecDeRecherche ? (
+                  // Tant que la base n'a pas répondu, « aucun compte » serait faux.
+                  <p className="p-6 text-14 text-ink-700">
+                    {rechercheEnCours
+                      ? "La recherche porte sur tous les comptes, elle arrive."
+                      : "La recherche n'a pas abouti : la liste ne montre que ce qui était déjà chargé."}
+                  </p>
+                ) : diagnostic ? (
                   <RechercheVide
                     diagnostic={diagnostic}
                     onRetirerFiltre={() => setFiltre("TOUS")}

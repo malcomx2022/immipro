@@ -432,6 +432,33 @@ try {
       apres.failureCause === "DELAI_DEPASSE",
       "avec le seul motif que la plateforme peut prononcer",
     );
+
+    // S.232 — la notification signée arrive pendant la passe, après la
+    // lecture du lot. La consultation rend alors un rejeu, et l'expiration
+    // écrite par identifiant seul reposait `EXPIREE` sur un paiement
+    // encaissé et crédité (INV-7).
+    const devancee = await transactionEnAttente({ ilYAMinutes: 90 });
+    const reference = devancee.transaction.reference;
+    const bilan = await reconcilierLesPaiements(new Date(), () => ({
+      fournisseur: "STRIPE" as const,
+      async consulter(_id: string | null, demandee: string): Promise<EtatConsulte> {
+        if (demandee !== reference) return { issue: "indisponible", detail: "hors du scénario en cours" };
+        await appliquerLaNotification({
+          providerEventId: `stripe:evt_pendant_la_passe_${reference}`,
+          providerTxId: devancee.transaction.providerTxId ?? `pi_pendant_${reference}`,
+          reference,
+          statut: "CONFIRMEE",
+          ...(await encaisse(reference)),
+        });
+        return { issue: "sans_paiement" };
+      },
+    }));
+    const tenue = await relire(devancee.transaction.id);
+    verifier(
+      tenue.status === "CONFIRMEE" && tenue.failureCause === null,
+      `un paiement confirmé pendant la passe reste confirmé (${tenue.status})`,
+    );
+    verifier(bilan.expirees === 0, `et la passe ne le compte pas parmi les expirés (${bilan.expirees})`);
   }
   /*
     ── Le crédit interrompu ────────────────────────────────────────────

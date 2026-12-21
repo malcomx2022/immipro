@@ -77,6 +77,74 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.235 — R-1 : B-03 atteint tous les comptes — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-1 »), empilé sur S.234
+(#376). `comptes()` rendait les cinquante comptes les plus récents et
+l'écran cherchait dans ceux-là : un compte plus ancien ne se suspendait
+plus, sa suppression demandée et sa demande de correction de dépôt
+sortaient de B-03. La lecture rend la page (`PAGE_COMPTES`) **et** tous les
+comptes qui attendent un geste ; la recherche part à la route dès que la
+base compte plus que la liste (prénom, nom, adresse, mot à mot), et
+l'écran dit ce qu'il porte, un reste (`tronquee`) ou un échec. En-tête et
+compteur lisent `etendueDesComptes()`. Filtre « Correction de dépôt
+demandée ». Pas de « page suivante » : écart assumé, à rouvrir sur
+demande. Ne pas reborner les comptes en attente, ne pas chercher dans le
+navigateur sur une liste partielle. Rouge avant : six vérifications de
+`smoke:depot`. Lire le registre, entrée S.235.
+
+### S.234 — T-2 : les fumées ne rougissent plus au 02/01/2027 — 21/12/2026
+
+Lot demandé par le responsable (« Corriger la fumée »), empilé sur S.233
+(#376). Les fixtures de `smoke:publication`, `transitions` et `tunnel`
+portaient une relecture au 01/01/2027 en dur : le filtre candidat cessait
+de les servir le lendemain, porte rouge. Relectures relatives au jour
+d'exécution (`RELECTURE_FIXTURE`, J+180 ; `CALENDRIER_S227` pour la
+publication programmée), sans attente changée ni compte modifié. Le
+scénario RG-14.1 a besoin d'une relecture **dépassée à son instant
+simulé** et P-01 du retrait qui s'ensuit : ne pas remplacer par une date
+lointaine. Prouvé à horloge avancée (02/01/2027, 02/03/2027, 02/01/2028)
+pour publication et transitions ; tunnel au jour réel seulement.
+L'horloge avancée ne déplace que Node : `balayage`, `courrier`, `files`,
+`tunnel`, `worker` y échouent par artefact, donc non prouvées. B-3 (NL
+2027 dans la graine) reste dû avant le 31/12. Lire le registre, entrée
+S.234.
+
+### S.233 — R-2 : une relecture échue retient la publication — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-2 »), empilé sur S.232
+(#376). Une version ouverte depuis une fiche échue recopie son échéance :
+publiée « Dès maintenant », elle passait `PUBLISHED` sans être servie
+(RG-14.1), archivait la version en vigueur et prévenait les dossiers.
+`refusDeRelectureEchue` (domaine, borne du filtre candidat, jour UTC) est
+opposé par `controlerLaPublication` avant tout, rejoué par la
+programmation et la passe horaire à leur horloge ; B-02 le dit avant le
+clic et renvoie à la veille. Le relevé « À jour » reste le seul geste qui
+avance la relecture : ne pas la réinitialiser à la publication (INV-8).
+Rouge avant : huit vérifications de `smoke:publication`. T-2 (cette
+fumée rougissait au 02/01/2027) est corrigé en S.234. Lire le registre,
+entrée S.233.
+
+### S.232 — revue de lancement, quatre écritures tranchées une fois — 21/12/2026
+
+Lot demandé par le responsable (revue complète écrans et backend, tests
+rejoués). Base `453033a` (#373 fusionnée). Porte locale verte : 4 486
+tests (verts aussi à horloge 02/01/2027 et 02/01/2028), 32 fumées sur
+PostgreSQL réel ; Firefox, WebKit, `shellcheck` et `nginx -t` non joués
+ici. Production le 21/12 : **aucune destination servie** (relectures NL et
+CH échues), guide Pays-Bas toujours en ligne. Corrigé, rouge avant :
+réconciliation qui reposait `EXPIREE` sur un paiement confirmé pendant la
+passe (INV-7) ; clôture rejouable qui repoussait la purge annoncée ;
+écriture d'une pièce à rédiger sur un dossier figé (`pieceAEcrire`) ;
+deux réponses simultanées à une relecture de complétude ; lien des
+alertes par email ; `/profil` mène au compte, à la sécurité et aux
+consentements. Ne pas revenir à une lecture suivie d'une écriture
+inconditionnelle sur ces quatre sites. Ouverts à décider : B-03 limité à
+50 comptes (R-1), publication immédiate d'un brouillon à relecture échue
+(R-2), fiche d'emploi au gabarit « études » (R-3), et la suite. NL 2027
+(B-1, B-3) reste dû avant le 31/12. Lire
+[la revue](docs/revue/revue-lancement-2026-12-21.md).
+
 ### S.231 — anciens noms des clés de paiement retirés (B-2) — 06/12/2026
 
 Lot demandé par le responsable après son relevé sur le VPS : `.env.app` ne

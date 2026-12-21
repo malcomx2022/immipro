@@ -66,28 +66,92 @@ export interface DepotDeclare {
   demande?: { id: string; deposeLe: string; explication: string; demandeeLe: string } | null;
 }
 
-export type FiltreCompte = "TOUS" | "EMAIL_NON_VERIFIE" | "SUPPRESSION_DEMANDEE";
+export type FiltreCompte =
+  | "TOUS"
+  | "EMAIL_NON_VERIFIE"
+  | "SUPPRESSION_DEMANDEE"
+  | "CORRECTION_DEMANDEE";
 
 export const LIBELLE_FILTRE_COMPTE: Record<FiltreCompte, string> = {
   TOUS: "Tous",
   EMAIL_NON_VERIFIE: "Email non vérifié",
   SUPPRESSION_DEMANDEE: "Suppression demandée",
+  CORRECTION_DEMANDEE: "Correction de dépôt demandée",
 };
 
 export const FILTRES_COMPTE: readonly FiltreCompte[] = [
   "TOUS",
   "EMAIL_NON_VERIFIE",
   "SUPPRESSION_DEMANDEE",
+  "CORRECTION_DEMANDEE",
 ];
 
+// ── Ce que l'écran charge, et ce qu'il ne charge pas — R-1, S.235 ────────
+
+/**
+ * La page de B-03. La lecture rend les comptes les plus récents jusqu'à ce
+ * nombre, **plus** tous ceux qui attendent un geste (suppression demandée,
+ * correction de dépôt demandée) : une demande ne sort pas de l'écran parce
+ * que cinquante personnes se sont inscrites depuis.
+ */
+export const PAGE_COMPTES = 50;
+
+/** En dessous, la recherche reste dans la page : une lettre désigne tout le monde. */
+export const RECHERCHE_MINIMUM_COMPTES = 2;
+
+/** Les mots d'une recherche. La lecture en base et l'écran lisent les mêmes. */
+export const motsDeRecherche = (recherche: string): string[] =>
+  recherche.trim().toLowerCase().split(/\s+/u).filter(Boolean);
+
+/**
+ * Ce que la base compte, quand l'écran n'en charge qu'une page. Sans cela
+ * l'en-tête annonçait « 50 comptes » pour toujours.
+ */
+export interface EtendueDesComptes {
+  inscrits: number;
+  dossiers: number;
+  suppressions: number;
+  corrections: number;
+}
+
+/** La recherche part-elle en base ? Seulement si l'écran ne tient pas tout. */
+export const rechercheEnBase = (
+  charges: number,
+  etendue: EtendueDesComptes | undefined,
+  recherche: string,
+): boolean =>
+  etendue !== undefined &&
+  etendue.inscrits > charges &&
+  recherche.trim().length >= RECHERCHE_MINIMUM_COMPTES;
+
+/**
+ * Ce que l'écran dit de sa propre étendue. `null` quand tout est chargé :
+ * il n'y a alors rien à préciser.
+ */
+export function mentionDEtendue(charges: number, etendue: EtendueDesComptes | undefined): string | null {
+  if (!etendue || etendue.inscrits <= charges) return null;
+  return `Cette liste porte les ${PAGE_COMPTES} comptes les plus récents et tous ceux qui attendent un geste, sur ${etendue.inscrits} inscrits. Pour atteindre un autre compte, écris au moins ${RECHERCHE_MINIMUM_COMPTES} lettres de son nom ou de son adresse : la recherche se fait alors sur tous les comptes.`;
+}
+
+/** Une recherche en base qui a rendu une page pleine n'a pas tout rendu. */
+export const MENTION_RECHERCHE_TRONQUEE = `Plus de ${PAGE_COMPTES} comptes portent cette recherche : seuls les ${PAGE_COMPTES} plus récents sont affichés. Ajoute un mot ou écris l'adresse entière pour atteindre les autres.`;
+
+/** Réunit la page et ce que la recherche a ramené, sans doublon : la page d'abord. */
+export function reunirLesComptes(page: readonly Compte[], trouves: readonly Compte[]): Compte[] {
+  const vus = new Set(page.map((c) => c.id));
+  return [...page, ...trouves.filter((c) => !vus.has(c.id))];
+}
+
+/** Chaque mot doit se lire dans le nom ou l'adresse, dans n'importe quel ordre. */
 const correspond = (compte: Compte, recherche: string) => {
-  const q = recherche.trim().toLowerCase();
-  return q.length === 0 || `${compte.nom} ${compte.email}`.toLowerCase().includes(q);
+  const cible = `${compte.nom} ${compte.email}`.toLowerCase();
+  return motsDeRecherche(recherche).every((mot) => cible.includes(mot));
 };
 
 const passeLeFiltre = (compte: Compte, filtre: FiltreCompte) => {
   if (filtre === "EMAIL_NON_VERIFIE") return compte.statut === "EMAIL_NON_VERIFIE";
   if (filtre === "SUPPRESSION_DEMANDEE") return compte.statut === "SUPPRESSION_DEMANDEE";
+  if (filtre === "CORRECTION_DEMANDEE") return (compte.depots ?? []).some((d) => d.demande);
   return true;
 };
 
@@ -140,16 +204,27 @@ export function diagnostiquerRecherche(
   };
 }
 
-/** « 2 847 comptes · 412 dossiers actifs · 38 suppressions en cours ». */
-export function resumeComptes(comptes: readonly Compte[]): string {
-  const dossiers = comptes.reduce((total, c) => total + c.dossiers, 0);
-  const suppressions = comptes.filter(
-    (c) => c.statut === "SUPPRESSION_DEMANDEE",
-  ).length;
+/**
+ * « 2 847 comptes · 412 dossiers actifs · 38 suppressions en cours ».
+ *
+ * Avec l'étendue lue en base (R-1, S.235), les nombres sont ceux de tous
+ * les comptes ; sans elle, ceux de la liste reçue, qui est alors complète.
+ */
+export function resumeComptes(comptes: readonly Compte[], etendue?: EtendueDesComptes): string {
+  const inscrits = etendue?.inscrits ?? comptes.length;
+  const dossiers = etendue?.dossiers ?? comptes.reduce((total, c) => total + c.dossiers, 0);
+  const suppressions =
+    etendue?.suppressions ?? comptes.filter((c) => c.statut === "SUPPRESSION_DEMANDEE").length;
+  const corrections =
+    etendue?.corrections ??
+    comptes.filter((c) => (c.depots ?? []).some((d) => d.demande)).length;
   return [
-    `${comptes.length} ${comptes.length > 1 ? "comptes" : "compte"}`,
+    `${inscrits} ${inscrits > 1 ? "comptes" : "compte"}`,
     `${dossiers} ${dossiers > 1 ? "dossiers actifs" : "dossier actif"}`,
     `${suppressions} ${suppressions > 1 ? "demandes de suppression en cours" : "demande de suppression en cours"}`,
+    ...(corrections > 0
+      ? [`${corrections} ${corrections > 1 ? "corrections de dépôt demandées" : "correction de dépôt demandée"}`]
+      : []),
   ].join(" · ");
 }
 

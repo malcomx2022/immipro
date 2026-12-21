@@ -73,7 +73,7 @@ export async function programmerLaPublication(
   const date = verifierLaDate(le, jourUtc(maintenant), iso(regle.nextReviewAt));
   if (!date.ok) throw echec("champs_invalides", { champs: { le: date.message } });
 
-  await controlerLaPublication(regle, publicateur);
+  await controlerLaPublication(regle, publicateur, maintenant);
 
   /*
     Écriture conditionnée à l'état lu : un autre administrateur a pu
@@ -190,6 +190,7 @@ export async function publierLesProgrammations(
         regle.id,
         { id: auteur.id, email: auteur.email },
         motifDeLaPublicationProgrammee(le, motif),
+        maintenant,
       );
       bilan.publiees.push(regle.id);
     } catch (erreur) {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BlocEchec } from "@/components/ui/BlocEchec";
@@ -24,6 +25,7 @@ import {
   messageDeRefus,
   montantLisible,
   publiable,
+  refusDeRelectureEchue,
   seuilsModifies,
   SYMBOLE_OPERATEUR,
   valeurLisible,
@@ -197,11 +199,18 @@ export function EditionRegle({
   const dateLue =
     quand === "programmee" ? verifierLaDate(le, aujourdhui, brouillon.prochaineRelecture) : null;
   const dateRecevable = dateLue === null || dateLue.ok;
+  /*
+    R-2, S.233 : une relecture échue se dit avant le clic, avec la fonction
+    que le serveur oppose. Sans brouillon, c'est celle de la version en
+    vigueur : l'ouverture la recopie, la version suivante naîtrait échue.
+  */
+  const relectureEchue = refusDeRelectureEchue(brouillon.prochaineRelecture, aujourdhui);
   const peutPublier =
     textesRecevables &&
     seuilsLisibles &&
     motif.trim().length > 0 &&
     habiliteAPublier &&
+    relectureEchue === null &&
     dateRecevable;
 
   /** Le corps de la branche `textes` : ce que l'écran édite, et rien de plus. */
@@ -367,6 +376,8 @@ export function EditionRegle({
               raisonDesactivation={
                 !habiliteAPublier
                   ? "Publier demande un compte administrateur : qui rédige n'est pas qui publie (RG-14.2)."
+                  : relectureEchue !== null
+                    ? relectureEchue
                   : !seuilsLisibles
                     ? "Un seuil n'est pas lisible : corrige-le dans la section Conditions."
                   : fautes.length > 0
@@ -539,6 +550,14 @@ export function EditionRegle({
                 },
               ]}
             />
+            {relectureEchue !== null ? (
+              <p role="alert" className="text-pretty text-13 text-danger">
+                {relectureEchue}{" "}
+                <Link href="/veille" className="underline">
+                  Ouvrir la veille
+                </Link>
+              </p>
+            ) : null}
             {quand === "programmee" ? (
               <Input
                 type="date"

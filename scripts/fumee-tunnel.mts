@@ -68,6 +68,14 @@ if (migration.status !== 0) {
   Prisma lit l'environnement à sa construction, c'est-à-dire au chargement
   du module.
 */
+/*
+  La relecture des fixtures, relative au jour d'exécution (T-2, S.234).
+  En dur au 01/01/2027, elle faisait rougir cette fumée dès le lendemain :
+  ouvrir un dossier ou migrer lit la règle par le filtre candidat, qui ne
+  sert pas une relecture dépassée (RG-14.1).
+*/
+const RELECTURE_FIXTURE = new Date(Date.now() + 180 * 86_400_000);
+
 const { db } = await import("../src/lib/db");
 
 /**
@@ -181,7 +189,7 @@ async function candidat(): Promise<{ userId: string; applicationId: string }> {
       sourceTier: "OFFICIEL",
       verifiedAt: new Date("2026-01-01"),
       verifiedBy: "fumée",
-      nextReviewAt: new Date("2027-01-01"),
+      nextReviewAt: RELECTURE_FIXTURE,
       status: "PUBLISHED",
     },
   });
@@ -631,7 +639,7 @@ try {
         version: 1, effectiveFrom: new Date("2026-01-01"), rules: reference.rules as never,
         sourceUrl: reference.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date("2026-01-01"), verifiedBy: "fumée",
-        nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED",
+        nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED",
         publishedAt: new Date("2026-01-01"),
       },
     });

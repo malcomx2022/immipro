@@ -96,6 +96,33 @@ try {
   const rejeu = await repondreALaRelecture(demande.id, { reponse: "Une seconde réponse à la même demande, refusée.", acteurId: admin.id }).then(() => null, codeDe);
   verifier(rejeu === "etat_incompatible", `une demande traitée ne se re-traite pas (${rejeu})`);
 
+  // S.232 — deux relecteurs répondent à la même demande au même instant.
+  // La réponse lisait `EN_ATTENTE` puis écrivait sans condition : les deux
+  // passaient, chacune journalisée et annoncée au candidat.
+  console.log("\nDeux réponses simultanées");
+  {
+    const COURSES = 10;
+    let retenues = 0;
+    let refusees = 0;
+    for (let i = 0; i < COURSES; i += 1) {
+      const c = await db.user.create({ data: { email: `course-${i}-${process.pid}@exemple.test`, role: "CANDIDAT" } });
+      const d = await db.application.create({ data: { userId: c.id, visaRuleId: regle.id } });
+      const dem = await demanderUneRelecture(d.id, "Une pièce déposée est comptée comme manquante.");
+      const issues = await Promise.allSettled([
+        repondreALaRelecture(dem.id, { reponse: "Première réponse : la pièce est bien prise en compte.", acteurId: admin.id }),
+        repondreALaRelecture(dem.id, { reponse: "Seconde réponse : la pièce reste à redéposer.", acteurId: admin.id }),
+      ]);
+      retenues += issues.filter((r) => r.status === "fulfilled").length;
+      refusees += issues.filter((r) => r.status === "rejected" && codeDe(r.reason) === "etat_incompatible").length;
+    }
+    verifier(retenues === COURSES, `une seule réponse retenue par course (${retenues} sur ${COURSES})`);
+    verifier(refusees === COURSES, `l'autre est refusée, la demande ayant déjà sa réponse (${refusees})`);
+    const traces = await db.auditLog.count({ where: { action: "dossier.completude.relecture" } });
+    verifier(traces === 1 + COURSES, `une seule ligne de journal par demande (${traces - 1} pour ${COURSES})`);
+    const alertes = await db.notification.count({ where: { title: "Relecture de ta complétude", user: { email: { startsWith: "course-" } } } });
+    verifier(alertes === COURSES, `une seule alerte par candidat (${alertes})`);
+  }
+
   console.log("\nContraintes de la base");
   // Volontairement sans réponse ni relecteur : c'est ce que la contrainte doit refuser.
   // Le try/catch couvre aussi une levée synchrone ; seul le refus de la contrainte

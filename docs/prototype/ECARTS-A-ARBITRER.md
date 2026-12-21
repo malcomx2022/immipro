@@ -14221,6 +14221,257 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.235 — R-1 : B-03 atteint tous les comptes
+
+21/12/2026, lot demandé par le responsable (« Corriger R-1 »), empilé sur
+S.232 à S.234 dans la même branche (#376, non fusionnée). Rattachement :
+B-03, WF-15, RG-10.4 (suppression demandée), S.90 (correction de dépôt),
+RG-15.1.
+
+**Le défaut.** `comptes()` rendait les cinquante comptes les plus récents
+(`take: 50`) et l'écran cherchait dans ces cinquante lignes, dans le
+navigateur ; `GET /api/admin/utilisateurs?recherche=` existait sans
+appelant et ne lisait que l'adresse. Au cinquante-et-unième inscrit, un
+compte plus ancien ne se suspendait plus, sa suppression demandée
+(échéance réglementaire) et sa demande de correction de dépôt sortaient
+de l'écran, et l'en-tête annonçait « 50 comptes » pour toujours.
+
+**Reproduit rouge** sur base jetable (`smoke:depot`, 58 comptes dont trois
+anciens) : six vérifications en échec, dont la demande de correction et la
+suppression demandée absentes de la page, et la recherche par nom vide.
+
+**Correction.**
+
+- Lecture (`lecture/backoffice.ts`) : sans recherche, la page des
+  `PAGE_COMPTES` plus récents **et** tous les comptes qui attendent un
+  geste (`ATTEND_UN_GESTE` : suppression demandée, correction de dépôt en
+  attente), sans borne ni doublon. Avec recherche : tous les comptes, sur
+  prénom, nom et adresse, chaque mot devant se lire dans l'un des trois
+  (`motsDeRecherche`, relus pareil par l'écran) ; une ligne de plus que la
+  page, témoin d'un reste. `etendueDesComptes()` compte en base inscrits,
+  dossiers, suppressions et corrections.
+- Route : `tronquee` dit qu'une recherche déborde ; la ligne témoin n'est
+  pas servie. Bornes lues dans le domaine.
+- Écran : quand la base compte plus que la liste reçue, la recherche (deux
+  lettres au moins) part à la route après la frappe ; ce qu'elle ramène
+  rejoint la liste, filtres et diagnostic inchangés. L'écran dit ce qu'il
+  porte, attend la base avant de dire « aucun compte », dit un échec de
+  recherche et une recherche tronquée. Après une action, la recherche est
+  relue. L'en-tête et le compteur lisent la base.
+- Filtre « Correction de dépôt demandée » : la file de S.90 a son entrée,
+  et l'en-tête compte ces demandes.
+
+**Écart assumé avec la recommandation de la revue.** Pas de pagination
+« page suivante » : la recherche en base atteint n'importe quel compte et
+les demandes en attente sont toujours chargées. Le filtre « Email non
+vérifié » ne porte que sur la liste chargée, et l'écran dit ce qu'elle
+contient. À rouvrir si le responsable veut feuilleter tous les comptes.
+
+**Preuves.** `smoke:depot` : treize vérifications du scénario vertes après
+(six rouges avant). `tests/ui/b03-etendue.test.tsx` : quatorze tests
+(domaine, écran avec route simulée, gardes de source). Les tests B-03
+existants passent sans retouche.
+
+**À ne pas faire.** Ne pas remettre de borne sur les comptes qui attendent
+un geste ; ne pas refaire la recherche dans le navigateur quand la liste
+est partielle ; ne pas compter la page dans l'en-tête.
+
+## S.234 — T-2 : les fumées ne rougissent plus au 02/01/2027
+
+21/12/2026, lot demandé par le responsable (« Corriger la fumée »), empilé
+sur S.232 et S.233 dans la même branche (#376, non fusionnée).
+Rattachement : RG-14.1, WF-11, WF-14 §5 ; porte commune
+(`validation.yml`). Aucun code applicatif touché : trois scripts de fumée.
+
+**Le défaut.** Les fixtures de règles portaient une relecture au
+01/01/2027 en dur. Le filtre candidat ne sert pas une relecture dépassée
+(RG-14.1) : dès le 02/01/2027, ouvrir un dossier, migrer ou publier
+échouait dans les fumées, sans qu'une ligne de code ait changé.
+
+**Mesuré à horloge avancée au 02/01/2027** (processus Node seul), les 34
+contrôles d'intégration de la porte :
+
+- `smoke:publication` : rouge (arrêt après 3 vérifications ; 52 avant
+  S.233). Seconde échéance cachée derrière : le 02/03/2027, la lecture
+  finale du scénario S.227 ne servait plus la v2 (relecture au 01/03 en
+  dur, lecture au jour réel).
+- `smoke:transitions` : rouge (« je migre » refusé, arrêt après 27).
+- `smoke:tunnel` : même fixture, même chemin (`ouvrirDossier`) ; corrigée
+  par lecture du code, **non prouvée à horloge avancée** (voir limites).
+- 27 autres vertes, dont `smoke:graine` et les deux diagnostics IA ; quatre
+  en échec par artefact de méthode (voir limites).
+
+**Correction.** Les dates deviennent relatives au jour d'exécution, sans
+changer une attente : mêmes vérifications, mêmes comptes (240, 137, 88).
+
+- `fumee-publication.mts` : `RELECTURE_FIXTURE` (J+180) remplace les
+  seize relectures au 01/01/2027. Le scénario RG-14.1 garde ses deux
+  propriétés : relecture à venir le jour d'exécution, dépassée à son
+  instant simulé (`APRES_LA_RELECTURE`, J+270), dont la passe de veille
+  retire aussi les versions laissées en ligne par les blocs précédents ;
+  P-01 compte sur ce retrait. J+180 reste hors des horizons de B-01 (30
+  jours) et des fins prévues (90).
+- Les deux scénarios S.227 suivent `CALENDRIER_S227` : les écarts du cas
+  réel (programmation à J, fin prévue à J+27, relais à J+28, relecture à
+  J+87), posés sur le jour d'exécution.
+- `fumee-transitions.mts`, `fumee-tunnel.mts` : même `RELECTURE_FIXTURE`.
+
+Un premier essai (S.233) remplaçait tout par une date lointaine : il
+cassait RG-14.1 et P-01, qui ont besoin d'une relecture dépassée à
+l'instant simulé. Écarté.
+
+**Preuves.** `smoke:publication` verte au jour réel et à horloge avancée
+au 02/01/2027, 02/03/2027 et 02/01/2028 (240 vérifications chaque fois).
+`smoke:transitions` verte au jour réel, au 02/01/2027 et au 02/01/2028
+(137). `smoke:tunnel` verte au jour réel (88). `npm run check` vert.
+
+**Limites.** L'horloge avancée ne déplace que Node. La base et le système
+de fichiers restent au jour réel : `smoke:balayage`, `courrier`, `files`,
+`tunnel` et `worker` échouent alors sur des constats « datés du futur »
+que la base refuse, ou sur l'heure d'un fichier de battement. Ce sont des
+artefacts de la méthode, pas des dates en dur ; ces cinq fumées ne sont
+donc **pas prouvées** au 02/01/2027. Vingt-cinq autres fixtures gardent
+une relecture au 01/01/2027 : aucune ne passe par le filtre candidat
+aujourd'hui (fumées vertes à horloge avancée), elles ne sont pas
+touchées. Prochaine date en dur connue dans `smoke:publication` :
+relectures au 01/01/2029.
+
+**Reste dû avant le 31/12, inchangé.** B-3 : `test:photos` et
+`test:parcours` perdent NL le 01/01/2027 sans les versions NL 2027 de la
+graine (contenu du responsable). T-2 ne le lève pas.
+
+## S.233 — R-2 : une relecture échue retient la publication
+
+21/12/2026, lot demandé par le responsable (« Corriger R-2 »), empilé sur
+S.232 dans la même branche (#376, non fusionnée). Rattachement : WF-14 §5,
+RG-14.1, RG-14.4, INV-3, INV-8, B-01, B-02. Constat d'origine :
+[revue de lancement, § 4, R-2](../revue/revue-lancement-2026-12-21.md).
+
+**Le défaut.** La version suivante s'ouvre en recopiant l'échéance de
+relecture de celle dont elle part (`edition.ts`) : ouverte depuis une fiche
+échue, elle naît échue. `publierLaRegle` ne regardait pas cette date. Une
+publication « Dès maintenant » passait donc la version en `PUBLISHED`,
+archivait la version en vigueur et envoyait la divergence aux dossiers,
+alors que le filtre candidat (`nextReviewAt >= jour`, RG-14.1) ne la
+servait pas ; la passe de veille la repassait en brouillon dans la nuit.
+La programmation, elle, bornait déjà la date à la relecture. C'est l'état
+de la production le 21/12 : cinq fiches à relecture échue, aucune
+destination servie.
+
+**Reproduit avant correction** (base jetable, `smoke:publication`) : huit
+vérifications rouges. La publication aboutit, la v1 est `ARCHIVED`, la v2
+`PUBLISHED` avec sa dette de divergence, le journal porte la publication ;
+la passe programmée en retard publie de même.
+
+**Décision.** Refuser, sans rien écrire, et renvoyer au relevé — le seul
+geste qui avance la relecture et vaut preuve de diligence (RG-14.4).
+Réinitialiser l'échéance à la publication aurait affirmé une vérification
+que personne n'a faite (INV-8) : écarté.
+
+- `refusDeRelectureEchue` (`domain/backoffice/regle.ts`), pure : même
+  borne que le filtre candidat, en jours civils UTC. Due aujourd'hui, la
+  fiche est encore servie ce jour-là, donc publiable ; refusée dès le
+  lendemain. Le message nomme la date d'échéance et le geste attendu.
+- `controlerLaPublication` l'oppose avant de chercher le prédécesseur :
+  rien n'est lu ni archivé pour une version qui ne paraîtrait pas. Elle
+  reçoit l'instant du contrôle ; `programmerLaPublication` et la passe
+  horaire lui passent le leur. Une passe en retard de plusieurs jours ne
+  publie plus une version devenue échue : programmation levée, motif au
+  journal (`regle.publication.programmation_refusee`). Les dates écrites
+  par `publierLaRegle` restent celles de l'horloge réelle.
+- B-02 le dit avant le clic, avec la même fonction : alerte dans « Date de
+  publication », lien « Ouvrir la veille », « Publier » retenu avec sa
+  raison. « Enregistrer le brouillon » reste ouvert : c'est le brouillon
+  que le relevé relira.
+
+**Chemin de l'opérateur.** Vérifier la source, consigner « À jour » dans
+B-01 (sur la version en vigueur dépubliée — elle revient en ligne — ou sur
+le brouillon, que la file liste aussi), puis publier.
+
+**Preuves.** `smoke:publication` : treize vérifications ajoutées (refus et
+message, v1 non archivée, rien de dû aux dossiers, journal vide, relevé
+puis publication servie au candidat, borne du jour même, passe en retard),
+240 vertes ; dates relatives au jour d'exécution. Quatre tests du domaine
+et de source (`tests/regle-programmation.test.ts`), deux tests d'écran
+(`tests/ui/p2-backoffice.test.tsx`). `npm run check` : 227 fichiers,
+4 513 tests, verts aussi à horloge 02/01/2027.
+
+**Ne pas** publier une version sans ce contrôle, ni avancer `nextReviewAt`
+ailleurs que par le relevé pour faire passer une publication.
+
+**Relevé en passant (T-2), corrigé en S.234.** `smoke:publication` rougit à
+horloge avancée au 02/01/2027, **avant comme après ce lot** : ses fixtures
+portent une relecture au 01/01/2027 en dur. Avant S.233, arrêt sur
+`regle_indisponible` après 52 vérifications ; après, sur le nouveau refus
+après 3. La porte commune sera donc rouge le 02/01/2027, en plus de B-3
+(graine NL). Un remplacement global par une date lointaine a été essayé
+et retiré : deux scénarios (RG-14.1 à l'instant simulé du 01/04/2027, puis
+P-01) s'appuient sur le retrait de ces fixtures par la veille simulée. À
+traiter en lot dédié avant le 31/12, scénario par scénario. S.229 n'avait
+avancé l'horloge que sur la suite unitaire : les autres fumées ne sont pas
+éprouvées à cette date.
+
+**Non fait.** Firefox, WebKit, `shellcheck`, `nginx -t` (CI). Aucune
+fusion, aucun déploiement : la production garde le défaut tant que `main`
+n'est pas redéployée. R-1, R-3 à R-15 restent ouverts.
+
+## S.232 — revue de lancement : quatre écritures tranchées une fois, deux liens
+
+21/12/2026, lot demandé par le responsable (« revue fonctionnelle complète,
+écrans et backend, vérifier tous les tests unitaires et d'intégration pour
+finaliser le lancement »). Base : `main` `453033a` (#373 fusionnée).
+Rattachement : INV-5, INV-6, INV-7, WF-05, WF-07, WF-08, WF-09, WF-10,
+RG-10.1, RG-10.2, RG-15.1. Revue :
+[`revue-lancement-2026-12-21.md`](../revue/revue-lancement-2026-12-21.md).
+
+Rejoué en local, PostgreSQL réel : `npm run check` (226 fichiers, 4 486
+tests sur la base), suite verte à horloge avancée au 02/01/2027, au
+01/07/2027 et au 02/01/2028, audit, construction, `prisma validate`,
+migrations, 32 fumées, banc de recette et deux diagnostics IA, tous verts
+(2 468 vérifications). Non exécutés : `shellcheck`, `nginx -t`, Firefox,
+WebKit, bac à sable de paiement.
+
+Relevé de production du 21/12, pages publiques seulement : **aucune
+destination servie** (« Aucune destination n'est publiée pour l'instant »),
+le guide Pays-Bas reste en ligne avec le montant 2026 ; pages juridiques
+en 200, données personnelles en version 5.
+
+Corrigé, chacun rouge avant sur base jetable :
+
+- **K-1, INV-7.** `reconcilierLesPaiements` reposait `EXPIREE` sur un
+  paiement confirmé pendant la passe (lot lu, écriture par identifiant
+  seul). L'expiration est conditionnée à l'état lu et à `confirmedAt` nul.
+- **K-2, RG-10.2.** `cloturerLeDossier` se rejouait : purge annoncée
+  repoussée, issue réécrite, dossier archivé rouvert. Écriture sous
+  condition d'état (`ETATS_A_CLOTURER`).
+- **K-3, INV-5 et INV-6.** Les trois écritures d'une pièce à rédiger
+  passaient sur un dossier figé ou purgé. `pieceAEcrire` refuse
+  `dossier_fige` ; lecture et export restent ouverts.
+- **K-4, WF-07.** `repondreALaRelecture` : journal, écriture conditionnelle
+  et alerte dans une transaction (frère de S.230).
+- **K-5, K-6.** « Régler mes alertes par email » mène à `/compte/rappels` ;
+  `/profil` porte les liens vers le compte, la sécurité et les
+  consentements, jusque-là sans entrée.
+
+Preuves : `smoke:reconciliation` (+2), `smoke:transitions` (+4, dont deux
+clôtures simultanées), `smoke:relecture` (+4 sur dix courses : 20 réponses,
+20 traces et 20 alertes avant, 10 après), `tests/redaction-dossier-fige.test.ts`
+(17). `npm run check` : 227 fichiers, 4 506 tests. Sans migration ni
+variable.
+
+Ouverts, à décider (revue, § 4) : B-03 limité aux 50 comptes les plus
+récents (R-1) ; publication immédiate d'un brouillon à relecture échue,
+« publié » mais invisible (R-2) ; fiche d'emploi rendue avec le gabarit
+« études » (R-3) ; `/dossiers/nouveau` qui présélectionne la première
+fiche (R-4) ; refus d'adresse non vérifiée sans lien (R-5) ; promesse du
+profil sur la checklist (R-6) ; et neuf constats rapportés, non reproduits.
+
+Reste au responsable, dans l'ordre : relire NL et CH et consigner le
+relevé (aucune destination n'est servie), publier ou programmer NL 2027
+avant le 31/12, puis la graine NL 2027 (B-3) sans laquelle la porte rougit
+le 01/01/2027. Aucun préalable levé, aucune fusion ni déploiement par ce
+lot.
+
 ## S.231 — anciens noms des clés de paiement retirés (B-2)
 
 06/12/2026, lot demandé par le responsable après son relevé sur le VPS

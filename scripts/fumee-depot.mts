@@ -80,6 +80,7 @@ const { traiterLesDepots } = await import("../src/server/jobs/conservation");
 const { relancerLesDepots } = await import("../src/server/jobs/suivi-depot");
 const { brancherTransport } = await import("../src/server/courrier");
 const { donneesDuCompte } = await import("../src/server/lecture/portabilite");
+const lectureBackoffice = await import("../src/server/lecture/backoffice");
 const { REGLES_DE_REFERENCE } = await import("../prisma/seed/visa-rules.data");
 const brute = REGLES_DE_REFERENCE.find((r) => r.countryCode === "NL") ?? REGLES_DE_REFERENCE[0]!;
 
@@ -483,6 +484,78 @@ try {
       refusApresCorrection === 0,
       `« date inchangée » n'arrive jamais après « date corrigée » (${refusApresCorrection} sur ${COURSES})`,
     );
+  }
+  /*
+    S.235, R-1 — B-03 atteint un compte ancien. La lecture rendait les
+    cinquante comptes les plus récents et la recherche se faisait dans le
+    navigateur, sur ces cinquante-là : au cinquante-et-unième inscrit, une
+    demande de correction de dépôt, une suppression demandée ou un compte
+    à suspendre sortaient de l'écran sans que rien le dise.
+  */
+  console.log("\nB-03 atteint un compte ancien (R-1, S.235)");
+  {
+    const ancien = new Date("2025-02-01T12:00:00Z");
+    const { application, user: demandeur } = await dossierPret(aMidi("2026-06-01"));
+    await db.user.update({ where: { id: demandeur.id }, data: { createdAt: ancien } });
+    const soumis = await declarerLeDepot(application, { deposeLe: "2026-09-10", maintenant: aMidi("2026-09-12") });
+    await demanderUneCorrectionDuDepot(soumis, {
+      deposeLe: "2026-09-01",
+      explication: "Mon récépissé porte une autre date.",
+      maintenant: aMidi("2026-09-25"),
+    });
+    const partant = await db.user.create({
+      data: {
+        email: `partant-${process.pid}@exemple.test`,
+        role: "CANDIDAT",
+        createdAt: ancien,
+        deletionRequestedAt: new Date(),
+      },
+    });
+    const doyenne = await db.user.create({
+      data: {
+        email: `d-${process.pid}@exemple.test`,
+        firstName: "Doyenne",
+        lastName: "Retrouvee",
+        role: "CANDIDAT",
+        createdAt: ancien,
+      },
+    });
+    await db.user.createMany({
+      data: Array.from({ length: 55 }, (_, i) => ({
+        email: `recent-${i}-${process.pid}@exemple.test`,
+        role: "CANDIDAT" as const,
+      })),
+    });
+
+    const page = await lectureBackoffice.comptes();
+    verifier(!page.some((c) => c.id === doyenne.id), "un compte ancien sans geste attendu reste hors de la première page");
+    const file = page.find((c) => c.id === demandeur.id);
+    verifier(
+      file?.depots?.some((d) => d.demande) === true,
+      "une demande de correction de dépôt en attente reste à l'écran, quel que soit l'âge du compte",
+    );
+    verifier(
+      page.find((c) => c.id === partant.id)?.statut === "SUPPRESSION_DEMANDEE",
+      "une suppression demandée reste à l'écran, quel que soit l'âge du compte",
+    );
+    verifier(new Set(page.map((c) => c.id)).size === page.length, "aucun compte n'est rendu deux fois");
+
+    const parNom = await lectureBackoffice.comptes("doyenne");
+    verifier(parNom.some((c) => c.id === doyenne.id), "la recherche atteint un compte ancien par son nom");
+    const deuxMots = await lectureBackoffice.comptes("retrouvee doyenne");
+    verifier(deuxMots.length === 1 && deuxMots[0]!.id === doyenne.id, "deux mots dans le désordre désignent le même compte");
+    const parAdresse = await lectureBackoffice.comptes(`D-${process.pid}@EXEMPLE`);
+    verifier(parAdresse.some((c) => c.id === doyenne.id), "et par son adresse, sans égard à la casse");
+
+    const etendue = await lectureBackoffice.etendueDesComptes();
+    const reels = await db.user.count({ where: { deletedAt: null } });
+    verifier(etendue.inscrits === reels && reels > page.length, `l'en-tête compte tous les inscrits (${etendue.inscrits} sur ${reels}), pas la page`);
+    verifier(etendue.suppressions >= 1 && etendue.corrections >= 1, "et les demandes en attente, toutes");
+
+    // Une recherche qui déborde rend une ligne de plus que la page : la route s'en sert pour le dire.
+    const large = await lectureBackoffice.comptes("recent-");
+    verifier(large.length === 51, `une recherche trop large rend la page et une ligne témoin (${large.length})`);
+    verifier(!(await lectureBackoffice.comptes("zzzz-introuvable")).length, "une recherche sans compte ne rend rien");
   }
 } finally {
   brancherTransport(null);
