@@ -108,8 +108,10 @@ export default async function Accueil() {
                     <span className="text-13 text-ink-500">{fiche.intitule}</span>
                   </span>
                 </div>
-                <p className="text-14 text-ink-700">{cout}</p>
-                <p className="text-14 text-ink-500">{fenetre}</p>
+                {/* R-3 : une procédure qui n'est pas un séjour d'études n'a
+                    ni coût annuel ni fenêtre après diplôme à annoncer. */}
+                {cout ? <p className="text-14 text-ink-700">{cout}</p> : null}
+                {fenetre ? <p className="text-14 text-ink-500">{fenetre}</p> : null}
               </Card>
             ))}
           </div>

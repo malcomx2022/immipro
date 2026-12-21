@@ -127,15 +127,21 @@ export default async function PageDestination({ params }: { params: Promise<{ sl
           </dl>
         </section>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-19 font-semibold text-ink-900">Travail étudiant</h2>
-          <p className="text-pretty text-16 text-ink-700">{fiche.travailEtudiant}</p>
-        </section>
+        {/* R-3 : ces deux rubriques n'existent que pour un séjour d'études.
+            Une procédure d'emploi les affichait sous sa source officielle. */}
+        {fiche.travailEtudiant !== null ? (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-19 font-semibold text-ink-900">Travail étudiant</h2>
+            <p className="text-pretty text-16 text-ink-700">{fiche.travailEtudiant}</p>
+          </section>
+        ) : null}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-19 font-semibold text-ink-900">Après le diplôme</h2>
-          <p className="text-pretty text-16 text-ink-700">{fiche.apresDiplome}</p>
-        </section>
+        {fiche.apresDiplome !== null ? (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-19 font-semibold text-ink-900">Après le diplôme</h2>
+            <p className="text-pretty text-16 text-ink-700">{fiche.apresDiplome}</p>
+          </section>
+        ) : null}
 
         <section className="flex flex-col gap-3">
           <h2 className="text-19 font-semibold text-ink-900">Réserves</h2>

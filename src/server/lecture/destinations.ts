@@ -8,7 +8,12 @@ import {
   versFiche,
   versionsDesDestinations,
 } from "@/server/acces/regles";
-import type { FicheDestination, Mention } from "@/domain/destinations/fiche";
+import {
+  SANS_OBJET,
+  aUnParcoursDEtudes,
+  type FicheDestination,
+  type Mention,
+} from "@/domain/destinations/fiche";
 import { versXOF, MENTION_NON_COMPARABLE, type DeviseSource } from "@/domain/format/change";
 
 /**
@@ -179,8 +184,7 @@ export async function destinationsEnVedette(combien = 3): Promise<Vedettes> {
   return {
     destinations: retenues.map((fiche) => ({
       fiche,
-      cout: libelleCout(reglePar.get(fiche.slug)),
-      fenetre: libelleFenetre(reglePar.get(fiche.slug)),
+      ...reperesDeVedette(reglePar.get(fiche.slug)),
     })),
     intitule: classable ? "Destinations les plus demandées" : "Destinations couvertes",
     mention: mentionLaPlusAncienne(retenues),
@@ -191,6 +195,27 @@ export async function destinationsEnVedette(combien = 3): Promise<Vedettes> {
  * Coût de la première année, en francs CFA. Quand la monnaie de publication
  * n'a pas de parité sûre, la phrase le dit au lieu d'un montant approché.
  */
+/**
+ * Les deux lignes d'une carte d'accueil — R-3, S.236.
+ *
+ * Un séjour d'études annonce son coût annuel et sa fenêtre après diplôme.
+ * Une autre procédure n'a ni l'un ni l'autre : la carte disait « Montants
+ * non publiés par l'autorité » et « Aucun dispositif après le diplôme »
+ * d'une procédure d'emploi, c'est-à-dire un reproche à l'autorité pour un
+ * montant qu'elle n'a pas à publier. Elle porte alors le délai
+ * d'instruction, que toute procédure publie, ou rien.
+ */
+export function reperesDeVedette(regle: VisaRule | undefined): { cout: string; fenetre: string } {
+  if (!regle || aUnParcoursDEtudes(regle.category)) {
+    return { cout: libelleCout(regle), fenetre: libelleFenetre(regle) };
+  }
+  const delai = payload(regle).delai_traitement_jours;
+  return {
+    cout: "",
+    fenetre: delai ? `Délai d'instruction : ${delai.min} à ${delai.max} jours` : "",
+  };
+}
+
 function libelleCout(regle: VisaRule | undefined): string {
   if (!regle) return MENTION_NON_COMPARABLE;
   const p = payload(regle);
@@ -288,29 +313,7 @@ export async function comparaison(slugs: readonly string[]): Promise<Comparaison
     const fiche = versFiche(regle);
     if (!fiche) continue;
     fiches.push(fiche);
-    const p = payload(regle);
-    valeurs[fiche.slug] = {
-      // Une cellule de tableau porte une valeur, pas une phrase. Le motif
-      // de non-comparabilité est renvoyé au libellé court ; l'explication
-      // entière vit sur la fiche, où il y a la place de la lire.
-      cout: coutEnCellule(libelleCout(regle)),
-      ressources: p.preuve_fonds
-        ? `${new Intl.NumberFormat("fr-FR").format(p.preuve_fonds.valeur)} ${p.preuve_fonds.devise}${
-            p.preuve_fonds.periodicite === "mensuel" ? " / mois" : " / an"
-          }`
-        : "Non exigé",
-      travail: fiche.travailEtudiant,
-      apres: p.apres_etudes?.duree_mois ? `${p.apres_etudes.duree_mois} mois` : "Aucun dispositif",
-      delai: p.delai_traitement_jours
-        ? `${p.delai_traitement_jours.min} à ${p.delai_traitement_jours.max} jours`
-        : "Non communiqué",
-      langue: p.niveau_langue_min
-        ? `${p.langues_acceptees.join(", ")} — ${p.niveau_langue_min}`
-        : p.langues_acceptees.join(", "),
-      frais: p.frais_dossier
-        ? `${new Intl.NumberFormat("fr-FR").format(p.frais_dossier.valeur)} ${p.frais_dossier.devise}`
-        : "Aucun",
-    };
+    valeurs[fiche.slug] = celluleDuComparateur(regle, fiche);
   }
 
   return {
@@ -318,6 +321,49 @@ export async function comparaison(slugs: readonly string[]): Promise<Comparaison
     valeurs,
     mention: mentionLaPlusAncienne(fiches),
     lectureAttentive: lectureAttentive(retenues),
+  };
+}
+
+/**
+ * La colonne d'une procédure dans le tableau de C-03.
+ *
+ * R-3, S.236 — trois lignes n'ont de sens que pour un séjour d'études :
+ * le coût de la première année (scolarité et vie courante), le travail
+ * étudiant et la suite après le diplôme. Sur une autre procédure, elles
+ * disent « Sans objet » : « Aucun dispositif » ou « Non publié » auraient
+ * affirmé quelque chose de la procédure.
+ */
+export function celluleDuComparateur(
+  regle: VisaRule,
+  fiche: FicheDestination,
+): Record<CleCritere, string> {
+  const p = payload(regle);
+  const etudes = aUnParcoursDEtudes(regle.category);
+  return {
+    // Une cellule de tableau porte une valeur, pas une phrase. Le motif
+    // de non-comparabilité est renvoyé au libellé court ; l'explication
+    // entière vit sur la fiche, où il y a la place de la lire.
+    cout: etudes ? coutEnCellule(libelleCout(regle)) : SANS_OBJET,
+    ressources: p.preuve_fonds
+      ? `${new Intl.NumberFormat("fr-FR").format(p.preuve_fonds.valeur)} ${p.preuve_fonds.devise}${
+          p.preuve_fonds.periodicite === "mensuel" ? " / mois" : " / an"
+        }`
+      : "Non exigé",
+    travail: fiche.travailEtudiant ?? SANS_OBJET,
+    apres: !etudes
+      ? SANS_OBJET
+      : p.apres_etudes?.duree_mois
+        ? `${p.apres_etudes.duree_mois} mois`
+        : "Aucun dispositif",
+    delai: p.delai_traitement_jours
+      ? `${p.delai_traitement_jours.min} à ${p.delai_traitement_jours.max} jours`
+      : "Non communiqué",
+    langue: p.niveau_langue_min
+      ? `${p.langues_acceptees.join(", ")} — ${p.niveau_langue_min}`
+      : p.langues_acceptees.join(", "),
+    frais: p.frais_dossier
+      ? `${new Intl.NumberFormat("fr-FR").format(p.frais_dossier.valeur)} ${p.frais_dossier.devise}`
+      : "Aucun",
   };
 }
 
@@ -332,7 +378,8 @@ function lectureAttentive(regles: readonly VisaRule[]): Comparaison["lectureAtte
   const sans: string[] = [];
   for (const regle of regles) {
     const fiche = versFiche(regle);
-    if (!fiche) continue;
+    // L'encadré parle du travail étudiant : une procédure d'emploi n'y entre pas (R-3).
+    if (!fiche || !aUnParcoursDEtudes(regle.category)) continue;
     (payload(regle).travail_autorise.permis_employeur_requis ? avec : sans).push(fiche.pays);
   }
   if (avec.length === 0) return null;

@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.236 — R-3 : la fiche suit la catégorie de la procédure — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-3 »). Base `42da488` (#376
+fusionnée). `versFiche` ne lisait pas `category` : la procédure d'emploi
+NL portait « Travail étudiant », « Après le diplôme » et « Frais de
+scolarité : Non communiqué » sous sa source officielle (INV-8), sur P-04,
+C-04, C-03 et l'accueil. `aUnParcoursDEtudes` (domaine) décide : hors
+études, `travailEtudiant` et `apresDiplome` valent `null`, le repère de
+scolarité disparaît, C-03 dit « Sans objet » (`celluleDuComparateur`),
+l'accueil porte le délai d'instruction (`reperesDeVedette`), l'encadré
+RG-03.3 ne compte que les études. Ne pas rendre une rubrique d'études
+sans lire la catégorie, ni remplacer `null` par une phrase de repli.
+Parcours C-03 corrigé : il attendait « Aucun dispositif » de la colonne
+d'emploi. Reste : l'intitulé « Langue du cursus ». Lire le registre,
+entrée S.236.
+
 ### S.235 — R-1 : B-03 atteint tous les comptes — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-1 »), empilé sur S.234
