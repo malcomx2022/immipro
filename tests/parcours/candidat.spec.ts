@@ -995,6 +995,33 @@ test("WF-03 comparateur : colonnes des règles visibles, valeurs du référentie
   expect(Number(dossiers!.n)).toBe(0);
 
   /*
+    R-4, S.237 — arrivé sans destination, l'écran propose le choix. Il
+    retenait la première fiche publiée et annonçait « Ta destination est
+    choisie », alors que le dossier fige la règle ouverte (INV-3).
+  */
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quel dossier veux-tu ouvrir ?");
+  await expect(page.getByText("Ta destination est choisie")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Créer mon dossier" })).toHaveCount(0);
+  const choix = page.locator('main a[href^="/dossiers/nouveau?destination="]');
+  await expect(choix).toHaveCount(visibles.length);
+  const retenue = await choix.last().getAttribute("href");
+  await choix.last().click();
+  await page.waitForURL(`**${retenue}`);
+  await expect(page.getByText("Ta destination est choisie")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créer mon dossier" })).toBeVisible();
+  // Une destination qui n'est pas servie ramène au choix, et le dit.
+  await aller("/dossiers/nouveau?destination=destination-inconnue");
+  await expect(page.getByRole("status")).toContainText(
+    "La destination demandée n'est pas ouverte en ce moment",
+  );
+  await expect(choix).toHaveCount(visibles.length);
+  const [apres] = await lire<{ n: string }>(
+    'SELECT count(*) AS n FROM "Application" WHERE "userId"=$1',
+    [compte],
+  );
+  expect(Number(apres!.n)).toBe(0);
+
+  /*
     R-3, S.236 — la fiche publique suit la catégorie. La procédure
     d'emploi portait « Travail étudiant », « Après le diplôme » et « Frais
     de scolarité » sous la mention de sa source officielle.

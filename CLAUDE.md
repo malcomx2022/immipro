@@ -77,6 +77,20 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.237 — R-4 : l'ouverture ne choisit pas la destination — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-4 »). Base `570f791` (#377
+fusionnée). `/dossiers/nouveau` sans destination, ou avec une destination
+non servie, retenait la première fiche publiée et disait « Ta destination
+est choisie » : le dossier figeait (INV-3) une procédure que le candidat
+n'avait pas choisie, depuis le comparateur ou la confirmation de
+paiement. `ouvertureDemandee` (domaine) décide : « choisie » seulement si
+demandée **et** servie ; sinon `ChoixDeDestination` liste les procédures
+servies, pays et intitulé (O-1), et dit quand la destination demandée
+n'est pas ouverte. Ne pas retenir de fiche par défaut sur C-05, même
+quand une seule est publiée. Rouge avant ; parcours WF-03 étendu. Lire le
+registre, entrée S.237.
+
 ### S.236 — R-3 : la fiche suit la catégorie de la procédure — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-3 »). Base `42da488` (#376
