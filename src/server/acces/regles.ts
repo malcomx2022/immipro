@@ -1,7 +1,12 @@
 import type { Prisma, VisaRule } from "@prisma/client";
 import { db } from "@/lib/db";
 import { visaRulesSchema, type VisaRulesPayload } from "@/domain/rules/schema";
-import type { FicheDestination, Mention, Repere } from "@/domain/destinations/fiche";
+import {
+  aUnParcoursDEtudes,
+  type FicheDestination,
+  type Mention,
+  type Repere,
+} from "@/domain/destinations/fiche";
 import { echec } from "@/server/http/echecs";
 import { EDITORIAL, editorialDe } from "@/lib/contenu/destinations";
 import { provenanceDesMontants } from "@/domain/format/change";
@@ -177,9 +182,15 @@ export function versFiche(regle: VisaRule): FicheDestination | null {
   const edito = editorialDe(regle.countryCode, regle.visaType);
   if (!edito) return null;
   const p = payload(regle);
+  /*
+    R-3, S.236 — la catégorie décide des rubriques. La procédure d'emploi
+    était rendue avec « Frais de scolarité : Non communiqué », « Travail
+    étudiant » et « Après le diplôme », sous la mention de sa source.
+  */
+  const etudes = aUnParcoursDEtudes(regle.category);
 
   const reperes: Repere[] = [
-    { intitule: "Frais de scolarité", valeur: fourchette(p.frais_scolarite) },
+    ...(etudes ? [{ intitule: "Frais de scolarité", valeur: fourchette(p.frais_scolarite) }] : []),
     { intitule: "Ressources à prouver", valeur: montant(p.preuve_fonds) },
     {
       intitule: "Délai de traitement",
@@ -210,8 +221,8 @@ export function versFiche(regle: VisaRule): FicheDestination | null {
     resume: edito.resume,
     reperes,
     conditions,
-    travailEtudiant: libelleTravail(p),
-    apresDiplome: libelleApresDiplome(p),
+    travailEtudiant: etudes ? libelleTravail(p) : null,
+    apresDiplome: etudes ? libelleApresDiplome(p) : null,
     reserves: p.reserves.map((texte) => ({ texte, ton: "attention" as const })),
     piecesAReunir: p.pieces_requises.length,
     mention: mentionDe(regle),

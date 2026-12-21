@@ -58,13 +58,34 @@ export interface FicheDestination {
   reperes: readonly Repere[];
   /** Conditions détaillées de P-04. */
   conditions: readonly Repere[];
-  travailEtudiant: string;
-  apresDiplome: string;
+  /**
+   * Les deux rubriques d'un séjour d'études. `null` quand la procédure n'en
+   * est pas un (R-3, S.236) : une procédure d'emploi n'a ni « travail
+   * étudiant » ni « après le diplôme », et l'écran ne pose alors ni le
+   * titre ni une phrase à sa place.
+   */
+  travailEtudiant: string | null;
+  apresDiplome: string | null;
   reserves: readonly Reserve[];
   /** Nombre de pièces de la checklist, annoncé dans la barre d'action de P-04. */
   piecesAReunir: number;
   mention: Mention;
 }
+
+/**
+ * La catégorie décide des rubriques — R-3, S.236.
+ *
+ * Seul un séjour d'études a des frais de scolarité, un travail étudiant et
+ * une suite après le diplôme. Les afficher sur une autre procédure, sous la
+ * mention de sa source officielle, cite la source pour des rubriques
+ * qu'elle ne porte pas (INV-8). Une catégorie inconnue se lit comme
+ * « pas un séjour d'études » : mieux vaut une rubrique absente qu'une
+ * rubrique fausse.
+ */
+export const aUnParcoursDEtudes = (categorie: string): boolean => categorie === "ETUDES";
+
+/** Ce qu'une ligne d'études dit dans un tableau, pour une procédure qui n'en est pas une. */
+export const SANS_OBJET = "Sans objet";
 
 /** Destination retirée du classement, avec le motif exact du retrait. */
 export interface DestinationEcartee {

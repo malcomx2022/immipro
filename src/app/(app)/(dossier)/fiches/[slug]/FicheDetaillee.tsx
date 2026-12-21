@@ -158,8 +158,13 @@ export function FicheDetaillee({ fiche }: { fiche: FicheDestination }) {
                 ? `${libellePieces(fiche.piecesAReunir)} pour cette destination. Le détail, pièce par pièce, s'ouvre avec le dossier.`
                 : `${libellePieces(fiche.piecesAReunir)} pour cette destination. La checklist se construit à l'ouverture du dossier, depuis la version de la règle qui y est figée.`}
             </p>
-            <p className="text-pretty text-14 text-ink-700">{fiche.travailEtudiant}</p>
-            <p className="text-pretty text-14 text-ink-700">{fiche.apresDiplome}</p>
+            {/* R-3 : seulement pour un séjour d'études. */}
+            {fiche.travailEtudiant !== null ? (
+              <p className="text-pretty text-14 text-ink-700">{fiche.travailEtudiant}</p>
+            ) : null}
+            {fiche.apresDiplome !== null ? (
+              <p className="text-pretty text-14 text-ink-700">{fiche.apresDiplome}</p>
+            ) : null}
           </div>
         ) : null}
 

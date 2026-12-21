@@ -14221,6 +14221,63 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.236 — R-3 : la fiche suit la catégorie de la procédure
+
+21/12/2026, lot demandé par le responsable (« Corriger R-3 »). Base
+`42da488` (#376 fusionnée). Rattachement : P-04, C-04, C-03, P-01 ;
+WF-01, WF-03, RG-03.3 ; INV-8.
+
+**Le défaut.** `versFiche` ne lisait pas `VisaRule.category`. La procédure
+d'emploi des Pays-Bas (kennismigrant) était rendue avec le gabarit d'un
+séjour d'études, sous la mention de sa source officielle :
+
+- P-04 : rubriques « Travail étudiant » (« L'employeur doit obtenir un
+  permis de travail avant l'embauche, temps plein pendant les vacances. »)
+  et « Après le diplôme » (« Aucun dispositif de recherche d'emploi après
+  le diplôme. ») ;
+- C-04 : « Frais de scolarité : Non communiqué » dans les coûts, et les
+  deux mêmes phrases ;
+- C-03 : « Aucun dispositif », « Non publié » dans sa colonne, et l'encadré
+  « Le travail étudiant se lit de près » qui pouvait la nommer ;
+- accueil : « Montants non publiés par l'autorité. » et « Aucun dispositif
+  après le diplôme ».
+
+La source était citée pour des rubriques qu'elle ne porte pas, et
+l'autorité se voyait reprocher un montant qu'elle n'a pas à publier.
+
+**Reproduit rouge** : `tests/fiche-par-categorie.test.ts`, six tests sur
+sept en échec avant.
+
+**Correction.** `aUnParcoursDEtudes` (domaine) : seule `ETUDES` a des
+rubriques d'études ; une catégorie inconnue se lit « hors études ».
+
+- `versFiche` : hors études, pas de repère « Frais de scolarité »,
+  `travailEtudiant` et `apresDiplome` à `null` (le type l'admet).
+- P-04 et C-04 ne rendent ni titre ni phrase pour une rubrique absente.
+- C-03 (`celluleDuComparateur`) : « Sans objet » sur coût de la première
+  année, travail étudiant et après diplôme ; l'encadré RG-03.3 ne compte
+  que les procédures d'études.
+- Accueil (`reperesDeVedette`) : hors études, la carte porte le délai
+  d'instruction, ou rien.
+
+Les fiches d'études sont inchangées, test à l'appui.
+
+**Attente de parcours corrigée, pas affaiblie.** Le parcours C-03 (S.194)
+recalculait « Après diplôme » sans la catégorie et attendait donc « Aucun
+dispositif » de la colonne d'emploi : il lit désormais la catégorie en
+base, attend « Sans objet » hors études et là seulement, et ouvre chaque
+fiche publique pour y vérifier les rubriques.
+
+**Restes, hors lot.** L'intitulé de ligne « Langue du cursus » de C-03
+vaut encore pour une colonne d'emploi (la valeur, les langues acceptées,
+est juste). Aucune rubrique propre à l'emploi n'est ajoutée : le seuil de
+salaire et l'employeur reconnu se lisent dans « Conditions principales ».
+FAMILLE et RECHERCHE_EMPLOI n'ont aucune fiche dans la graine : traitées
+comme « hors études », sans gabarit propre.
+
+**À ne pas faire.** Ne pas rendre une rubrique d'études sans lire la
+catégorie ; ne pas remplacer `null` par une phrase de repli.
+
 ## S.235 — R-1 : B-03 atteint tous les comptes
 
 21/12/2026, lot demandé par le responsable (« Corriger R-1 »), empilé sur

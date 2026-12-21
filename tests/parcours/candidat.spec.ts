@@ -868,10 +868,12 @@ test("WF-03 comparateur : colonnes des règles visibles, valeurs du référentie
     };
     hote: string;
     verifie: string;
+    /** R-3, S.236 : seules les procédures d'études ont des lignes d'études. */
+    categorie: string;
   };
   const visibles = (
     await lire<Regle>(
-      `SELECT "countryCode" || '/' || "visaType" AS cle, rules,
+      `SELECT "countryCode" || '/' || "visaType" AS cle, rules, category::text AS categorie,
               regexp_replace(substring("sourceUrl" from '^https?://([^/]+)'), '^www\\.', '') AS hote,
               to_char("verifiedAt", 'YYYY-MM-DD') AS verifie
          FROM "VisaRule"
@@ -913,15 +915,21 @@ test("WF-03 comparateur : colonnes des règles visibles, valeurs du référentie
     ),
   );
   const nombre = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
-  const attendu: Record<string, (r: Regle["rules"]) => string> = {
+  const attendu: Record<string, (r: Regle["rules"], categorie: string) => string> = {
     "Ressources à prouver": (r) =>
       r.preuve_fonds
         ? `${nombre(r.preuve_fonds.valeur)} ${r.preuve_fonds.devise}${
             r.preuve_fonds.periodicite === "mensuel" ? " / mois" : " / an"
           }`
         : "Non exigé",
-    "Après diplôme": (r) =>
-      r.apres_etudes?.duree_mois ? `${r.apres_etudes.duree_mois} mois` : "Aucun dispositif",
+    // R-3, S.236 : une procédure qui n'est pas un séjour d'études n'a pas
+    // de suite « après diplôme » ; « Aucun dispositif » en disait trop.
+    "Après diplôme": (r, categorie) =>
+      categorie !== "ETUDES"
+        ? "Sans objet"
+        : r.apres_etudes?.duree_mois
+          ? `${r.apres_etudes.duree_mois} mois`
+          : "Aucun dispositif",
     "Délai d'instruction": (r) =>
       r.delai_traitement_jours
         ? `${r.delai_traitement_jours.min} à ${r.delai_traitement_jours.max} jours`
@@ -934,7 +942,16 @@ test("WF-03 comparateur : colonnes des règles visibles, valeurs du référentie
       r.frais_dossier ? `${nombre(r.frais_dossier.valeur)} ${r.frais_dossier.devise}` : "Aucun",
   };
   for (const [critere, valeur] of Object.entries(attendu)) {
-    expect(lignes[critere], critere).toEqual(colonnes.map((c) => valeur(parSlug.get(c)!.rules)));
+    expect(lignes[critere], critere).toEqual(
+      colonnes.map((c) => valeur(parSlug.get(c)!.rules, parSlug.get(c)!.categorie)),
+    );
+  }
+  // R-3 : les deux lignes d'études disent « Sans objet » hors séjour d'études, et là seulement.
+  for (const critere of ["Coût 1re année", "Travail étudiant"]) {
+    colonnes.forEach((c, i) => {
+      const horsEtudes = parSlug.get(c)!.categorie !== "ETUDES";
+      expect(lignes[critere]![i] === "Sans objet", `${critere} · ${c}`).toBe(horsEtudes);
+    });
   }
   // Les deux lignes calculées ailleurs (conversion, travail) sont remplies.
   for (const critere of ["Coût 1re année", "Travail étudiant"]) {
@@ -943,7 +960,10 @@ test("WF-03 comparateur : colonnes des règles visibles, valeurs du référentie
   }
 
   // RG-03.3 : l'encadré n'apparaît que si le contraste existe.
-  const permis = visibles.some((r) => r.rules.travail_autorise.permis_employeur_requis);
+  // Et il parle du travail étudiant : seules les procédures d'études y entrent (R-3).
+  const permis = visibles.some(
+    (r) => r.categorie === "ETUDES" && r.rules.travail_autorise.permis_employeur_requis,
+  );
   await expect(page.getByRole("heading", { name: "Le travail étudiant se lit de près" })).toHaveCount(
     permis ? 1 : 0,
   );
@@ -973,6 +993,21 @@ test("WF-03 comparateur : colonnes des règles visibles, valeurs du référentie
     [compte],
   );
   expect(Number(dossiers!.n)).toBe(0);
+
+  /*
+    R-3, S.236 — la fiche publique suit la catégorie. La procédure
+    d'emploi portait « Travail étudiant », « Après le diplôme » et « Frais
+    de scolarité » sous la mention de sa source officielle.
+  */
+  for (const r of visibles) {
+    await aller(`/destinations/${EDITORIAL[r.cle]!.slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(EDITORIAL[r.cle]!.pays);
+    const rubriques = r.categorie === "ETUDES" ? 1 : 0;
+    await expect(page.getByRole("heading", { name: "Travail étudiant", exact: true })).toHaveCount(rubriques);
+    await expect(page.getByRole("heading", { name: "Après le diplôme", exact: true })).toHaveCount(rubriques);
+    await expect(page.getByRole("heading", { name: "Conditions principales" })).toBeVisible();
+  }
+  expect(visibles.some((r) => r.categorie !== "ETUDES"), "le banc sert une procédure hors études").toBe(true);
   preuves.push({
     controle:
       "Comparateur : colonnes égales aux règles lisibles en base, cinq critères égaux au référentiel, source datée, fiche, ouverture",
