@@ -122,6 +122,14 @@ process.env.SMTP_FROM = "ne-pas-repondre@immipro.test";
 
 // S.152 : la purge liste le préfixe du dossier dans les deux zones ; sans
 // stockage, elle laisserait chaque dossier échu, et elle aurait raison.
+/*
+  La relecture des fixtures, relative au jour d'exécution (T-2, S.234).
+  En dur au 01/01/2027, elle faisait rougir cette fumée dès le lendemain :
+  ouvrir un dossier ou migrer lit la règle par le filtre candidat, qui ne
+  sert pas une relecture dépassée (RG-14.1).
+*/
+const RELECTURE_FIXTURE = new Date(Date.now() + 180 * 86_400_000);
+
 const { demarrerUnFauxStockage } = await import("./faux-stockage");
 const fauxStockage = await demarrerUnFauxStockage();
 const { db } = await import("../src/lib/db");
@@ -221,7 +229,7 @@ async function regle(rules: unknown) {
       sourceTier: "OFFICIEL",
       verifiedAt: new Date("2026-01-01"),
       verifiedBy: "fumée",
-      nextReviewAt: new Date("2027-01-01"),
+      nextReviewAt: RELECTURE_FIXTURE,
       status: "PUBLISHED",
     },
   });

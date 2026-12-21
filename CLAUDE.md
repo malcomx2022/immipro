@@ -77,6 +77,23 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.234 — T-2 : les fumées ne rougissent plus au 02/01/2027 — 21/12/2026
+
+Lot demandé par le responsable (« Corriger la fumée »), empilé sur S.233
+(#376). Les fixtures de `smoke:publication`, `transitions` et `tunnel`
+portaient une relecture au 01/01/2027 en dur : le filtre candidat cessait
+de les servir le lendemain, porte rouge. Relectures relatives au jour
+d'exécution (`RELECTURE_FIXTURE`, J+180 ; `CALENDRIER_S227` pour la
+publication programmée), sans attente changée ni compte modifié. Le
+scénario RG-14.1 a besoin d'une relecture **dépassée à son instant
+simulé** et P-01 du retrait qui s'ensuit : ne pas remplacer par une date
+lointaine. Prouvé à horloge avancée (02/01/2027, 02/03/2027, 02/01/2028)
+pour publication et transitions ; tunnel au jour réel seulement.
+L'horloge avancée ne déplace que Node : `balayage`, `courrier`, `files`,
+`tunnel`, `worker` y échouent par artefact, donc non prouvées. B-3 (NL
+2027 dans la graine) reste dû avant le 31/12. Lire le registre, entrée
+S.234.
+
 ### S.233 — R-2 : une relecture échue retient la publication — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-2 »), empilé sur S.232
@@ -88,10 +105,9 @@ opposé par `controlerLaPublication` avant tout, rejoué par la
 programmation et la passe horaire à leur horloge ; B-02 le dit avant le
 clic et renvoie à la veille. Le relevé « À jour » reste le seul geste qui
 avance la relecture : ne pas la réinitialiser à la publication (INV-8).
-Rouge avant : huit vérifications de `smoke:publication`. T-2, non
-corrigé : cette fumée rougit au 02/01/2027 (fixtures à relecture au
-01/01/2027 en dur), avant comme après ce lot ; lot dédié avant le 31/12.
-Lire le registre, entrée S.233.
+Rouge avant : huit vérifications de `smoke:publication`. T-2 (cette
+fumée rougissait au 02/01/2027) est corrigé en S.234. Lire le registre,
+entrée S.233.
 
 ### S.232 — revue de lancement, quatre écritures tranchées une fois — 21/12/2026
 

@@ -14221,6 +14221,70 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.234 — T-2 : les fumées ne rougissent plus au 02/01/2027
+
+21/12/2026, lot demandé par le responsable (« Corriger la fumée »), empilé
+sur S.232 et S.233 dans la même branche (#376, non fusionnée).
+Rattachement : RG-14.1, WF-11, WF-14 §5 ; porte commune
+(`validation.yml`). Aucun code applicatif touché : trois scripts de fumée.
+
+**Le défaut.** Les fixtures de règles portaient une relecture au
+01/01/2027 en dur. Le filtre candidat ne sert pas une relecture dépassée
+(RG-14.1) : dès le 02/01/2027, ouvrir un dossier, migrer ou publier
+échouait dans les fumées, sans qu'une ligne de code ait changé.
+
+**Mesuré à horloge avancée au 02/01/2027** (processus Node seul), les 34
+contrôles d'intégration de la porte :
+
+- `smoke:publication` : rouge (arrêt après 3 vérifications ; 52 avant
+  S.233). Seconde échéance cachée derrière : le 02/03/2027, la lecture
+  finale du scénario S.227 ne servait plus la v2 (relecture au 01/03 en
+  dur, lecture au jour réel).
+- `smoke:transitions` : rouge (« je migre » refusé, arrêt après 27).
+- `smoke:tunnel` : même fixture, même chemin (`ouvrirDossier`) ; corrigée
+  par lecture du code, **non prouvée à horloge avancée** (voir limites).
+- 27 autres vertes, dont `smoke:graine` et les deux diagnostics IA ; quatre
+  en échec par artefact de méthode (voir limites).
+
+**Correction.** Les dates deviennent relatives au jour d'exécution, sans
+changer une attente : mêmes vérifications, mêmes comptes (240, 137, 88).
+
+- `fumee-publication.mts` : `RELECTURE_FIXTURE` (J+180) remplace les
+  seize relectures au 01/01/2027. Le scénario RG-14.1 garde ses deux
+  propriétés : relecture à venir le jour d'exécution, dépassée à son
+  instant simulé (`APRES_LA_RELECTURE`, J+270), dont la passe de veille
+  retire aussi les versions laissées en ligne par les blocs précédents ;
+  P-01 compte sur ce retrait. J+180 reste hors des horizons de B-01 (30
+  jours) et des fins prévues (90).
+- Les deux scénarios S.227 suivent `CALENDRIER_S227` : les écarts du cas
+  réel (programmation à J, fin prévue à J+27, relais à J+28, relecture à
+  J+87), posés sur le jour d'exécution.
+- `fumee-transitions.mts`, `fumee-tunnel.mts` : même `RELECTURE_FIXTURE`.
+
+Un premier essai (S.233) remplaçait tout par une date lointaine : il
+cassait RG-14.1 et P-01, qui ont besoin d'une relecture dépassée à
+l'instant simulé. Écarté.
+
+**Preuves.** `smoke:publication` verte au jour réel et à horloge avancée
+au 02/01/2027, 02/03/2027 et 02/01/2028 (240 vérifications chaque fois).
+`smoke:transitions` verte au jour réel, au 02/01/2027 et au 02/01/2028
+(137). `smoke:tunnel` verte au jour réel (88). `npm run check` vert.
+
+**Limites.** L'horloge avancée ne déplace que Node. La base et le système
+de fichiers restent au jour réel : `smoke:balayage`, `courrier`, `files`,
+`tunnel` et `worker` échouent alors sur des constats « datés du futur »
+que la base refuse, ou sur l'heure d'un fichier de battement. Ce sont des
+artefacts de la méthode, pas des dates en dur ; ces cinq fumées ne sont
+donc **pas prouvées** au 02/01/2027. Vingt-cinq autres fixtures gardent
+une relecture au 01/01/2027 : aucune ne passe par le filtre candidat
+aujourd'hui (fumées vertes à horloge avancée), elles ne sont pas
+touchées. Prochaine date en dur connue dans `smoke:publication` :
+relectures au 01/01/2029.
+
+**Reste dû avant le 31/12, inchangé.** B-3 : `test:photos` et
+`test:parcours` perdent NL le 01/01/2027 sans les versions NL 2027 de la
+graine (contenu du responsable). T-2 ne le lève pas.
+
 ## S.233 — R-2 : une relecture échue retient la publication
 
 21/12/2026, lot demandé par le responsable (« Corriger R-2 »), empilé sur
@@ -14280,7 +14344,7 @@ et de source (`tests/regle-programmation.test.ts`), deux tests d'écran
 **Ne pas** publier une version sans ce contrôle, ni avancer `nextReviewAt`
 ailleurs que par le relevé pour faire passer une publication.
 
-**Relevé en passant, non corrigé (T-2).** `smoke:publication` rougit à
+**Relevé en passant (T-2), corrigé en S.234.** `smoke:publication` rougit à
 horloge avancée au 02/01/2027, **avant comme après ce lot** : ses fixtures
 portent une relecture au 01/01/2027 en dur. Avant S.233, arrêt sur
 `regle_indisponible` après 52 vérifications ; après, sur le nouveau refus

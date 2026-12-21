@@ -129,7 +129,7 @@ anglaise ni couleur en dur ; `src/domain/` sans infrastructure.
 | **1** | **Aucune destination servie (P-1).** Relire NL et CH à la source officielle, consigner le relevé « À jour » en B-01 par le rédacteur. R-2 corrigé en S.233 ; tant qu'il n'est pas déployé, ne publier qu'après le relevé | Responsable | **Immédiat** |
 | **2** | **NL 2027 (B-1, C-13).** L'échéance de marge du 15/12 est passée. Deux brouillons depuis la source officielle, relevé, programmation au 01/01 par un second administrateur (S.227) | Responsable | **Avant le 31/12** |
 | **3** | **Graine NL 2027 (B-3).** Sans elle, photographies et parcours perdent NL le 01/01/2027 : **porte rouge, plus aucun déploiement**. Même contenu que le point 2, une fois relu ; ne pas prolonger `effectiveTo` | Lot de code, après le point 2 | **Avant le 31/12** |
-| **3 bis** | **`smoke:publication` au 02/01/2027 (T-2, relevé en S.233).** Ses fixtures portent une relecture au 01/01/2027 en dur : la fumée rougit le lendemain, **porte rouge** indépendamment de B-3. Les autres fumées ne sont pas éprouvées à horloge avancée | Lot de code dédié | **Avant le 31/12** |
+| 3 bis | `smoke:publication` et `smoke:transitions` au 02/01/2027 (T-2) : **corrigé en S.234**, dates relatives. Cinq fumées non prouvables à horloge avancée (artefact de méthode) | Fait | — |
 | 4 | Tarif Vertex 2027 (B-4) ; certificat au 06/01 (B-5) | Exploitant | 31/12 ; semaine en cours |
 | 5 | `next` 16.4.3 : huit avis modérés, fermés par **#375** (`next` 16.5.1, porte verte) | Fusion à décider | Au fil de l'eau |
 | 6 | R-1 à R-6 (§ 4.1) | Lots de code, sur décision | Avant J1 |

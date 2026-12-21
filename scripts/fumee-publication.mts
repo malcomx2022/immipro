@@ -115,6 +115,48 @@ const avecSeuil = (valeur: number) => ({
   conditions: RULES.conditions.map((c) => (c.code === SEUIL ? { ...c, valeur } : c)),
 });
 
+/*
+  La relecture des fixtures, relative au jour d'exécution — T-2, S.234.
+
+  Elle valait le 01/01/2027 en dur : dès le lendemain, les versions « en
+  ligne » de cette fumée n'étaient plus servies, et leurs brouillons ne se
+  publiaient plus (S.233). La porte aurait rougi le 02/01/2027 sans qu'une
+  ligne de code ait changé.
+
+  Deux propriétés de l'ancienne date sont gardées, parce que des scénarios
+  s'y appuient : elle est **à venir** le jour de l'exécution, et elle est
+  **dépassée** à l'instant simulé du scénario RG-14.1, dont la passe de
+  veille retire aussi les versions laissées en ligne par les blocs d'avant
+  (P-01 compte sur ce retrait). Cent quatre-vingts jours : hors de
+  l'horizon de la file B-01 (trente) et de celui des fins prévues
+  (quatre-vingt-dix), que l'ancienne date ne franchissait qu'en décembre.
+*/
+const JOUR_MS = 86_400_000;
+const MINUIT_UTC = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+const RELECTURE_FIXTURE = new Date(MINUIT_UTC.getTime() + 180 * JOUR_MS);
+/** L'instant simulé où la relecture des fixtures est dépassée. */
+const APRES_LA_RELECTURE = new Date(RELECTURE_FIXTURE.getTime() + 90 * JOUR_MS + 8 * 3_600_000);
+
+/**
+ * Le calendrier des scénarios de publication programmée (S.227), posé sur
+ * le jour d'exécution avec les écarts du cas réel : programmation à J,
+ * fin prévue à J+27, relais à J+28, relecture du brouillon à J+87.
+ */
+const jourA = (n: number) => new Date(MINUIT_UTC.getTime() + n * JOUR_MS);
+const isoA = (n: number) => jourA(n).toISOString().slice(0, 10);
+const CALENDRIER_S227 = {
+  programmeLe: new Date(MINUIT_UTC.getTime() + 10 * 3_600_000),
+  jourMeme: isoA(0),
+  fin: jourA(27),
+  midiDeLaFin: new Date(jourA(27).getTime() + 12 * 3_600_000),
+  veilleDuRelais: new Date(jourA(28).getTime() - 60_000),
+  relais: isoA(28),
+  minuitDuRelais: new Date(jourA(28).getTime() + 5_000),
+  uneHeureApres: new Date(jourA(28).getTime() + 3_600_000),
+  relecture: jourA(87),
+  apresLaRelecture: isoA(118),
+};
+
 const REDACTEUR = { id: "", email: "veilleur@immipro.test" };
 const AUTRE = { id: "", email: "admin@immipro.test" };
 
@@ -134,7 +176,7 @@ async function version(payload: unknown, statut: "PUBLISHED" | "DRAFT", ecritePa
       sourceTier: "OFFICIEL",
       verifiedAt: new Date(),
       verifiedBy: ecritePar,
-      nextReviewAt: new Date("2027-01-01"),
+      nextReviewAt: RELECTURE_FIXTURE,
       status: statut,
       // Ce qu'écrit une vraie mise en vigueur. Sans elle, la fixture décrit
       // une version publiée que personne n'a jamais mise en vigueur, et la
@@ -236,7 +278,7 @@ try {
         rules: REGLES_DE_REFERENCE.find((r) => r.countryCode === "CH")!.rules as never,
         sourceUrl: "https://exemple.test/ch", sourceTier: "INSTITUTIONNEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED",
+        nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED",
         publishedAt: new Date("2026-01-01"),
       },
     });
@@ -258,7 +300,7 @@ try {
         } as never,
         sourceUrl: "https://exemple.test/ch", sourceTier: "INSTITUTIONNEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "DRAFT",
+        nextReviewAt: RELECTURE_FIXTURE, status: "DRAFT",
       },
     });
     /*
@@ -333,7 +375,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: brute.rules as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED",
+        nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED",
         publishedAt: new Date("2026-01-01"),
       },
     });
@@ -344,7 +386,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: avecSeuil(ACTUEL + 1500) as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "DRAFT",
+        nextReviewAt: RELECTURE_FIXTURE, status: "DRAFT",
       },
     });
 
@@ -453,7 +495,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: avecSeuil(ACTUEL + 1500) as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "DRAFT",
+        nextReviewAt: RELECTURE_FIXTURE, status: "DRAFT",
       },
     });
 
@@ -501,7 +543,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: avecSeuil(ACTUEL + 2000) as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "DRAFT",
+        nextReviewAt: RELECTURE_FIXTURE, status: "DRAFT",
       },
     });
     const troisieme = await publierLaRegle(v3.id, AUTRE, "Second relèvement");
@@ -537,7 +579,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: brute.rules as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED",
+        nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED",
         publishedAt: new Date("2026-01-01"),
       },
     });
@@ -548,7 +590,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: avecSeuil(ACTUEL - 1500) as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "DRAFT",
+        nextReviewAt: RELECTURE_FIXTURE, status: "DRAFT",
       },
     });
 
@@ -678,7 +720,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: DELAI(90) as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED",
+        nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED",
         publishedAt: new Date("2026-01-01"),
       },
     });
@@ -729,7 +771,7 @@ try {
         effectiveFrom: new Date("2026-01-01"), rules: AVEC_PIECE(150) as never,
         sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
         verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-        nextReviewAt: new Date("2027-01-01"), status: "DRAFT",
+        nextReviewAt: RELECTURE_FIXTURE, status: "DRAFT",
       },
     });
     await publierLaRegle(v2.id, AUTRE, "Délai d'instruction allongé par l'autorité");
@@ -882,10 +924,10 @@ try {
     });
     // Relecture dépassée : c'est elle que la veille va retirer.
     const visee = await db.visaRule.create({
-      data: { ...commune, version: 2, nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED" },
+      data: { ...commune, version: 2, nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED" },
     });
 
-    const MOMENT = new Date("2027-04-01T08:00:00Z");
+    const MOMENT = APRES_LA_RELECTURE;
     rang += 1;
     const candidat = await db.user.create({
       data: { email: `fumee-veille-${rang}-${process.pid}@exemple.test`, role: "CANDIDAT" },
@@ -2266,7 +2308,7 @@ try {
           effectiveFrom: new Date("2026-01-01"), rules: avecValidite(mois) as never,
           sourceUrl: etudesNL.sourceUrl, sourceTier: "OFFICIEL",
           verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-          nextReviewAt: new Date("2027-01-01"), status: "PUBLISHED",
+          nextReviewAt: RELECTURE_FIXTURE, status: "PUBLISHED",
           publishedAt: new Date("2026-01-01"),
         },
       });
@@ -2434,7 +2476,7 @@ try {
         sourceTier: "OFFICIEL",
         verifiedAt: new Date(),
         verifiedBy: AUTRE.email,
-        nextReviewAt: new Date("2027-01-01"),
+        nextReviewAt: RELECTURE_FIXTURE,
         status: "PUBLISHED",
         publishedAt: new Date("2026-01-01"),
       },
@@ -2480,7 +2522,7 @@ try {
           effectiveFrom: new Date("2026-01-01"), rules: payload as never,
           sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
           verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-          nextReviewAt: new Date("2027-01-01"), status: statut,
+          nextReviewAt: RELECTURE_FIXTURE, status: statut,
           publishedAt: statut === "PUBLISHED" ? new Date("2026-01-01") : null,
         },
       });
@@ -2545,7 +2587,7 @@ try {
           effectiveFrom: new Date("2026-01-01"), rules: payload as never,
           sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
           verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-          nextReviewAt: new Date("2027-01-01"), status: statut,
+          nextReviewAt: RELECTURE_FIXTURE, status: statut,
           publishedAt: statut === "PUBLISHED" ? new Date("2026-01-01") : null,
         },
       });
@@ -2568,6 +2610,11 @@ try {
       v2 (montants de l'année suivante) doit être visible le 01/01, ni avant
       ni après. Les instants sont simulés : la passe et la vérification de
       date prennent `maintenant` en paramètre.
+
+      Le calendrier est celui du cas réel (programmation le 04/12, fin le
+      31/12, relais le 01/01, relecture le 01/03), décalé pour partir du
+      jour d'exécution — `CALENDRIER_S227`. En dur, la lecture finale, faite
+      au jour réel, cessait de servir la v2 le 02/03/2027 (T-2, S.234).
     */
     const COUPLE = { countryCode: "AE", visaType: "emploi_programme_s227" };
     const regle = (
@@ -2582,15 +2629,16 @@ try {
           effectiveFrom: new Date("2026-01-01"), rules: payload as never,
           sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
           verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-          nextReviewAt: new Date("2027-03-01"), status: statut,
+          nextReviewAt: CALENDRIER_S227.relecture, status: statut,
           publishedAt: statut === "PUBLISHED" ? new Date("2026-01-01") : null,
           ...autres,
         },
       });
-    const v1 = await regle(1, brute.rules, "PUBLISHED", { effectiveTo: new Date("2026-12-31") });
+    const v1 = await regle(1, brute.rules, "PUBLISHED", { effectiveTo: CALENDRIER_S227.fin });
     const p = await dossierPret(v1.id);
     const v2 = await regle(2, avecSeuil(ACTUEL + 1500), "DRAFT");
-    const le4dec = new Date("2026-12-04T10:00:00Z");
+    const le4dec = CALENDRIER_S227.programmeLe;
+    const RELAIS = CALENDRIER_S227.relais;
     const refus = async (geste: () => Promise<unknown>) => {
       try {
         await geste();
@@ -2601,23 +2649,23 @@ try {
     };
 
     verifier(
-      (await refus(() => programmerLaPublication(v2.id, REDACTEUR, "Montants 2027", "2027-01-01", le4dec))).includes("etat_incompatible"),
+      (await refus(() => programmerLaPublication(v2.id, REDACTEUR, "Montants 2027", RELAIS, le4dec))).includes("etat_incompatible"),
       "le rédacteur ne programme pas seul une bloquante modifiée (WF-14 §4)",
     );
     verifier(
-      /Dès maintenant/u.test(await refus(() => programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2026-12-04", le4dec))),
+      /Dès maintenant/u.test(await refus(() => programmerLaPublication(v2.id, AUTRE, "Montants 2027", CALENDRIER_S227.jourMeme, le4dec))),
       "le jour même est refusé, et le refus renvoie à « Dès maintenant »",
     );
     verifier(
-      /relevé/u.test(await refus(() => programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-04-01", le4dec))),
+      /relevé/u.test(await refus(() => programmerLaPublication(v2.id, AUTRE, "Montants 2027", CALENDRIER_S227.apresLaRelecture, le4dec))),
       "une date au-delà de la relecture du brouillon est refusée, et renvoie au relevé",
     );
     verifier(
-      (await refus(() => programmerLaPublication(v1.id, AUTRE, "Montants 2027", "2027-01-01", le4dec))).includes("etat_incompatible"),
+      (await refus(() => programmerLaPublication(v1.id, AUTRE, "Montants 2027", RELAIS, le4dec))).includes("etat_incompatible"),
       "une version déjà mise en vigueur ne se programme pas",
     );
-    const prog = await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
-    verifier(prog.le === "2027-01-01", "un administrateur programme le 1er janvier");
+    const prog = await programmerLaPublication(v2.id, AUTRE, "Montants 2027", RELAIS, le4dec);
+    verifier(prog.le === RELAIS, `un administrateur programme le lendemain de la fin (${prog.le})`);
     let tenue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
     verifier(
       tenue.status === "DRAFT" && tenue.publicationPrevueParId === AUTRE.id,
@@ -2638,7 +2686,7 @@ try {
       await db.visaRule.update({
         where: { id: v1.id },
         data: {
-          publicationPrevueLe: new Date("2027-01-01"),
+          publicationPrevueLe: new Date(`${RELAIS}T00:00:00Z`),
           publicationPrevueParId: AUTRE.id,
           publicationPrevueMotif: "interdit",
         },
@@ -2648,18 +2696,18 @@ try {
     }
     verifier(/visa_rule_programmation_brouillon/u.test(contrainte), "la base refuse une programmation hors brouillon");
 
-    const veille31 = await publierLesProgrammations(new Date("2026-12-31T23:59:00Z"));
+    const veille31 = await publierLesProgrammations(CALENDRIER_S227.veilleDuRelais);
     tenue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
-    verifier(veille31.dues === 0 && tenue.status === "DRAFT", "le 31/12 à 23 h 59 UTC, rien n'est publié");
-    const visibles31 = (await reglesPubliees(new Date("2026-12-31T12:00:00Z"))).filter(
+    verifier(veille31.dues === 0 && tenue.status === "DRAFT", "la veille du relais à 23 h 59 UTC, rien n'est publié");
+    const visibles31 = (await reglesPubliees(CALENDRIER_S227.midiDeLaFin)).filter(
       (r) => r.visaType === COUPLE.visaType,
     );
     verifier(
       visibles31.length === 1 && visibles31[0]!.id === v1.id,
-      "le 31/12, le candidat lit la v1",
+      "le jour de la fin prévue, le candidat lit la v1",
     );
 
-    const minuit = new Date("2027-01-01T00:00:05Z");
+    const minuit = CALENDRIER_S227.minuitDuRelais;
     const passe = await publierLesProgrammations(minuit);
     verifier(
       passe.publiees.includes(v2.id) && passe.incidents.length === 0,
@@ -2670,7 +2718,7 @@ try {
       db.visaRule.findUniqueOrThrow({ where: { id: v2.id } }),
     ]);
     verifier(
-      ancienne.status === "ARCHIVED" && ancienne.effectiveTo?.toISOString().slice(0, 10) === "2026-12-31",
+      ancienne.status === "ARCHIVED" && ancienne.effectiveTo?.getTime() === CALENDRIER_S227.fin.getTime(),
       "la v1 est archivée et garde sa fin prévue",
     );
     verifier(
@@ -2683,7 +2731,7 @@ try {
       where: { action: "regle.publication", target: `visaRule:${v2.id}` },
     });
     verifier(
-      journal?.actorId === AUTRE.id && /^Publication programmée au 2027-01-01 : Montants 2027$/u.test(journal.reason),
+      journal?.actorId === AUTRE.id && journal.reason === `Publication programmée au ${RELAIS} : Montants 2027`,
       "la publication est au journal, au nom de qui a programmé",
     );
     // Le jour de la publication réelle : la fumée tourne aujourd'hui, la
@@ -2695,7 +2743,7 @@ try {
     verifier(reprise.aReprendre === 0, "la divergence part comme après un clic");
     const dossier = await db.application.findUniqueOrThrow({ where: { id: p.application.id } });
     verifier(dossier.visaRuleId === v1.id, "le dossier ouvert garde sa version (INV-3)");
-    const encore = await publierLesProgrammations(new Date("2027-01-01T01:00:00Z"));
+    const encore = await publierLesProgrammations(CALENDRIER_S227.uneHeureApres);
     verifier(encore.dues === 0, "la passe suivante ne retrouve rien");
   }
 
@@ -2709,16 +2757,17 @@ try {
           effectiveFrom: new Date("2026-01-01"), rules: payload as never,
           sourceUrl: brute.sourceUrl, sourceTier: "OFFICIEL",
           verifiedAt: new Date(), verifiedBy: REDACTEUR.email,
-          nextReviewAt: new Date("2027-03-01"), status: statut,
+          nextReviewAt: CALENDRIER_S227.relecture, status: statut,
           publishedAt: statut === "PUBLISHED" ? new Date("2026-01-01") : null,
-          effectiveTo: statut === "PUBLISHED" ? new Date("2026-12-31") : null,
+          effectiveTo: statut === "PUBLISHED" ? CALENDRIER_S227.fin : null,
         },
       });
-    const le4dec = new Date("2026-12-04T10:00:00Z");
+    const le4dec = CALENDRIER_S227.programmeLe;
+    const RELAIS = CALENDRIER_S227.relais;
     const v1 = await regle(1, brute.rules, "PUBLISHED");
     const v2 = await regle(2, avecSeuil(ACTUEL + 1500), "DRAFT");
 
-    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", RELAIS, le4dec);
     const textes = await editionDeLaRegle(v2.id);
     const ecrit = await enregistrerLesTextes(
       v2.id,
@@ -2743,15 +2792,15 @@ try {
       "et B-01 sonne de nouveau",
     );
 
-    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", RELAIS, le4dec);
     await annulerLaProgrammation(v2.id, AUTRE);
     lue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
     verifier(lue.publicationPrevueLe === null && lue.status === "DRAFT", "l'annulation lève la date et garde le brouillon");
 
     // L'auteur perd son rôle : la passe refuse, lève et le dit, sans publier.
-    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", "2027-01-01", le4dec);
+    await programmerLaPublication(v2.id, AUTRE, "Montants 2027", RELAIS, le4dec);
     await db.user.update({ where: { id: AUTRE.id }, data: { role: "VEILLEUR" } });
-    const passe = await publierLesProgrammations(new Date("2027-01-01T00:00:05Z"));
+    const passe = await publierLesProgrammations(CALENDRIER_S227.minuitDuRelais);
     await db.user.update({ where: { id: AUTRE.id }, data: { role: "ADMIN" } });
     lue = await db.visaRule.findUniqueOrThrow({ where: { id: v2.id } });
     verifier(
