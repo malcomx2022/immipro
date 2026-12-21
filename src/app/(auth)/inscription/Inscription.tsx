@@ -15,6 +15,13 @@ import {
   TELEPHONE_INTERNATIONAL,
 } from "@/domain/comptes/profil";
 import { motDePasseRecevable } from "@/domain/comptes/mot-de-passe";
+import { avecSuite, versLaVerification } from "@/domain/comptes/suite";
+import {
+  annonceDeReprise,
+  reponsesAEnvoyer,
+  repriseDuSimulateur,
+} from "@/domain/simulateur/reprise";
+import { useReponsesDeSession } from "@/lib/simulation-session";
 import { appeler } from "@/lib/api";
 import type { EchecCandidat } from "@/server/http/echecs";
 import { JaugeMotDePasse } from "../JaugeMotDePasse";
@@ -36,8 +43,25 @@ const NOMMES = ["conditions", "donnees"] as const;
  * Un formulaire (revue du 07/10/2026, M11) : Entrée crée le compte quand
  * tout est rempli, et le gestionnaire de mots de passe propose d'enregistrer
  * la paire `email` / `password`.
+ *
+ * ── La suite et le simulateur (R-7, revue du 21/12/2026) ─────────────
+ *
+ * L'écran menait à `/verification` nu : la suite posée par « Ouvrir un
+ * dossier » ou par les tarifs s'arrêtait ici. Elle est maintenant portée à
+ * la vérification, et à la connexion pour qui a déjà un compte.
+ *
+ * Il disait aussi « Tes réponses du simulateur sont conservées et
+ * rattachées à ce compte » sans rien envoyer. Les réponses que le profil
+ * sait garder partent avec la création (WF-02 étape 3), et la phrase ne
+ * nomme que celles-là ; sans réponse à reprendre, elle ne s'affiche pas.
  */
-export function Inscription({ publiees }: { publiees: Publiees }) {
+export function Inscription({
+  publiees,
+  suite = null,
+}: {
+  publiees: Publiees;
+  suite?: string | null;
+}) {
   /*
     Les textes publiés sont lus par la page, en base (S.101) : la réserve
     disparaît le jour où un texte est validé dans le back-office, sans
@@ -54,6 +78,10 @@ export function Inscription({ publiees }: { publiees: Publiees }) {
   const [motDePasse, setMotDePasse] = useState("");
   const [conditions, setConditions] = useState(false);
   const idJauge = useId();
+  // `null` au rendu serveur et pendant l'hydratation : rien n'est annoncé
+  // avant d'avoir été lu.
+  const reponses = useReponsesDeSession();
+  const annonce = annonceDeReprise(repriseDuSimulateur(reponses));
 
   const longueurOk = motDePasseRecevable(motDePasse);
   const telephoneNormalise = normaliserTelephone(telephone);
@@ -65,6 +93,7 @@ export function Inscription({ publiees }: { publiees: Publiees }) {
     setEnvoi(true);
     setEchec(null);
     const [prenom, ...reste] = nom.trim().split(/\s+/u);
+    const simulation = reponsesAEnvoyer(reponses);
     const resultat = await appeler<{ etape: string }>("/api/comptes", {
       corps: {
         email: email.trim(),
@@ -72,10 +101,11 @@ export function Inscription({ publiees }: { publiees: Publiees }) {
         ...(telephoneNormalise ? { telephone: telephoneNormalise } : {}),
         ...(prenom ? { prenom } : {}),
         ...(reste.length > 0 ? { nom: reste.join(" ") } : {}),
+        ...(Object.keys(simulation).length > 0 ? { simulation } : {}),
       },
     });
     if (resultat.ok) {
-      router.push("/verification");
+      router.push(versLaVerification(suite));
       return;
     }
     setEnvoi(false);
@@ -109,9 +139,7 @@ export function Inscription({ publiees }: { publiees: Publiees }) {
           >
             Crée ton compte
           </h1>
-          <p className="text-pretty text-16 text-ink-700">
-            Tes réponses du simulateur sont conservées et rattachées à ce compte.
-          </p>
+          {annonce ? <p className="text-pretty text-16 text-ink-700">{annonce}</p> : null}
         </div>
 
         <div className="flex flex-col gap-4">
@@ -211,7 +239,7 @@ export function Inscription({ publiees }: { publiees: Publiees }) {
         </Button>
         <p className="text-center text-14 text-ink-700">
           Déjà inscrit&nbsp;?{" "}
-          <Link href="/connexion" className="text-accent-600 underline">
+          <Link href={avecSuite("/connexion", suite)} className="text-accent-600 underline">
             Se connecter
           </Link>
         </p>

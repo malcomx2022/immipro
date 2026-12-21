@@ -12,6 +12,7 @@ import { fermerToutesLesSessions } from "@/server/securite/session";
 import { lireEchecsSansCompte, noterEchecSansCompte } from "@/server/acces/echecs-sans-compte";
 import { normaliserTelephone, paysCouvert, refusDuTelephone } from "@/domain/comptes/profil";
 import { motDePasseRecevable } from "@/domain/comptes/mot-de-passe";
+import type { RepriseDuSimulateur } from "@/domain/simulateur/reprise";
 import { LONGUEUR_CODE, VALIDITE_MINUTES } from "@/domain/comptes/code-verification";
 import {
   ESSAIS_AVANT_BLOCAGE,
@@ -39,6 +40,8 @@ export interface Inscription {
   nom?: string;
   pays?: string;
   telephone?: string;
+  /** Réponses du simulateur que le profil sait garder (WF-02 étape 3). */
+  reprise?: RepriseDuSimulateur;
 }
 
 /**
@@ -72,6 +75,16 @@ export async function inscrire(
   const existant = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (existant) return { user: null, existait: true };
 
+  const reprise = donnees.reprise ?? {};
+  const profil =
+    Object.keys(reprise).length === 0
+      ? null
+      : {
+          ...(reprise.objectif ? { objectif: reprise.objectif } : {}),
+          ...(reprise.diplome ? { highestDegree: reprise.diplome } : {}),
+          ...(reprise.anglais ? { languages: { en: reprise.anglais } } : {}),
+        };
+
   const user = await db.user.create({
     data: {
       email,
@@ -80,6 +93,13 @@ export async function inscrire(
       lastName: donnees.nom ?? null,
       countryCode: donnees.pays?.toUpperCase() ?? null,
       phone: telephone || null,
+      /*
+        WF-02 étape 3, R-7 : le profil naît avec le compte, dans la même
+        écriture. Une seconde requête depuis l'écran pouvait échouer après
+        la création et laisser un compte sans la reprise annoncée. Sans
+        réponse à reprendre, aucun profil vide n'est créé.
+      */
+      ...(profil ? { profile: { create: profil } } : {}),
     },
   });
   return { user, existait: false };

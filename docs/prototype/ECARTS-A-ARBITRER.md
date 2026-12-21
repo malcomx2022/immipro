@@ -14221,6 +14221,68 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.240 — R-7 : la suite traverse l'inscription, le simulateur alimente le profil
+
+**Date** : 21/12/2026. **Demande** : le responsable (« Corriger R-7 »).
+**Base** : S.239, lot empilé sur la PR #379 (encore ouverte).
+**Rattachement** : WF-02 (déclencheur « ouvrir un dossier », étape 3),
+RG-01.1, écrans A-01, A-02, A-03, P-03, P-04.
+
+**Défaut reproduit.** Deux pertes sur le même chemin.
+
+1. *La suite.* « Ouvrir un dossier » menait un visiteur à `/inscription`
+   nu (`lienOuvrirUnDossier`), l'inscription à `/verification` nu, la
+   vérification au tableau de bord : la destination choisie sur P-03 ou
+   P-04 était perdue. Même perte depuis les tarifs, qui posaient pourtant
+   `?suite=` : l'inscription ne la lisait que pour une personne déjà
+   connectée. Les liens croisés « Se connecter » / « S'inscrire » la
+   perdaient aussi.
+2. *Le simulateur.* A-01 affichait « Tes réponses du simulateur sont
+   conservées et rattachées à ce compte ». Aucun code ne les envoyait :
+   `POST /api/comptes` ne les acceptait pas, rien n'appelait le profil.
+   WF-02 étape 3 (« le candidat ne resaisit rien ») n'était pas tenue.
+
+**Correction.**
+
+- `avecSuite(ecran, suite)` (domaine, `comptes/suite`) : un seul
+  constructeur pour connexion, inscription et vérification ; une suite
+  refusée par `suiteInterne` n'est pas portée. `versLaVerification` le lit.
+- `lienOuvrirUnDossier` : le visiteur va à l'inscription avec l'ouverture
+  (et sa destination) pour suite.
+- A-01 reçoit la suite de sa page, la porte à la vérification et au lien
+  « Se connecter » ; la connexion la porte à « S'inscrire »
+  (`useSuiteDeLAdresse`, sans sortir l'écran du rendu statique).
+- `domain/simulateur/reprise.ts` : `repriseDuSimulateur` ne retient que
+  l'objectif, le diplôme et le niveau d'anglais, et seulement des réponses
+  que le simulateur propose. `POST /api/comptes` accepte `simulation` ;
+  `inscrire` crée le profil **dans l'écriture du compte**. Sans réponse à
+  reprendre, aucun profil vide. Une adresse déjà inscrite ne reçoit rien.
+- La phrase d'A-01 (`annonceDeReprise`) nomme ce qui est repris et ne
+  s'affiche pas quand il n'y a rien.
+
+**Décisions prises dans le lot, à confirmer ou rouvrir.**
+
+- Budget, date de départ et accompagnement **ne sont pas repris** : le
+  budget est une tranche là où la colonne attend un montant, les deux
+  autres n'ont pas de colonne. Les reprendre demande une décision de
+  schéma et de rétention (INV-5).
+- Une réponse inconnue du simulateur est écartée sans refuser
+  l'inscription.
+
+**Preuves.** `tests/inscription-suite-et-reprise.test.tsx` (13 tests),
+rouge avant. Trois tests anciens réécrits : deux attendaient `/inscription`
+nu (le défaut), un lisait la source du constructeur et vérifie désormais
+son résultat. Le garde des lecteurs de `Profile` (S.239) exclut la seule
+écriture `profile: { create }`.
+
+**États.** Vide : pas de réponse, pas de phrase, pas de profil. Chargement :
+rien n'est annoncé avant la lecture de la session. Erreur : la reprise ne
+peut plus échouer seule, elle tient dans la création.
+
+**Restes.** Le profil reste sans effet sur la checklist (S.239). Les
+liens « S'inscrire » de l'en-tête et du menu public n'ont pas de suite, à
+raison. La reprise n'a pas de fumée sur base réelle.
+
 ## S.239 — R-6 : le profil ne promet rien sur la checklist
 
 21/12/2026, lot demandé par le responsable (« Corriger R-6 »), empilé sur

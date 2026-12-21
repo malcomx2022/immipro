@@ -59,7 +59,17 @@ describe("R-6 — le profil ne promet rien sur la checklist", () => {
   it("seuls le profil, la portabilité et la suppression lisent Profile", () => {
     const lecteurs = fichiers("src/server")
       .filter((f) => /\.tsx?$/u.test(f))
-      .filter((f) => /\b(?:db|tx|transaction)\.profile\b|\bprofile:\s/u.test(readFileSync(f, "utf8")))
+      /*
+        R-7 (S.240) : l'inscription crée le profil avec le compte
+        (`profile: { create }`, WF-02 étape 3). C'est une écriture, pas une
+        lecture : elle est retirée avant de chercher les lecteurs, et
+        seulement elle.
+      */
+      .filter((f) =>
+        /\b(?:db|tx|transaction)\.profile\b|\bprofile:\s/u.test(
+          readFileSync(f, "utf8").replaceAll("profile: { create: profil }", ""),
+        ),
+      )
       .sort();
     expect(lecteurs).toEqual([
       "src/server/acces/profil.ts",

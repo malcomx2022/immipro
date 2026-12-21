@@ -68,8 +68,20 @@ export const ACCUEIL_CANDIDAT = "/tableau-de-bord";
  * d'un refus (R-5) : les deux doivent ramener au même endroit.
  */
 export function versLaVerification(suite: string | null | undefined): string {
+  return avecSuite("/verification", suite);
+}
+
+/**
+ * Un écran du compte, avec la suite à suivre quand elle est interne — R-7.
+ *
+ * Connexion, inscription et vérification se renvoient l'une à l'autre : la
+ * suite doit survivre à chaque passage, sinon le candidat qui venait
+ * d'ouvrir un dossier arrive sur un tableau de bord vide et cherche. Une
+ * suite refusée par `suiteInterne` n'est pas portée du tout.
+ */
+export function avecSuite(ecran: string, suite: string | null | undefined): string {
   const retour = suiteInterne(suite);
-  return retour ? `/verification?suite=${encodeURIComponent(retour)}` : "/verification";
+  return retour ? `${ecran}?suite=${encodeURIComponent(retour)}` : ecran;
 }
 
 export function destinationApresConnexion(

@@ -13,6 +13,7 @@ import { LONGUEUR_MINIMALE } from "@/domain/comptes/mot-de-passe";
 import { versionAcceptee } from "@/domain/comptes/acceptation";
 import { pagesPubliees } from "@/server/juridique/lecture";
 import { db } from "@/lib/db";
+import { QUESTIONS_REPRISES, repriseDuSimulateur } from "@/domain/simulateur/reprise";
 
 /**
  * Inscription — A-01, WF-02.
@@ -41,9 +42,21 @@ export const POST = route({
       .transform(normaliserTelephone)
       .pipe(z.string().regex(TELEPHONE_INTERNATIONAL, CHAMP_TELEPHONE.aide))
       .optional(),
+    /*
+      WF-02 étape 3, R-7 : les réponses du simulateur que le profil sait
+      garder. Bornées en taille ici ; le domaine ne retient que les
+      réponses proposées par le simulateur et écarte le reste.
+    */
+    simulation: z
+      .object(Object.fromEntries(QUESTIONS_REPRISES.map((cle) => [cle, z.string().max(80).optional()])))
+      .optional(),
   }),
   async traiter({ corps }) {
-    const { user, existait } = await inscrire(corps);
+    const { simulation, ...compte } = corps;
+    const { user, existait } = await inscrire({
+      ...compte,
+      reprise: repriseDuSimulateur(simulation),
+    });
 
     if (existait || !user) {
       await envoyerCompteDejaOuvert(corps.email);

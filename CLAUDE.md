@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.240 — R-7 : la suite traverse l'inscription, le simulateur alimente le profil — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-7 »), empilé sur S.239
+(#379). « Ouvrir un dossier » menait un visiteur à `/inscription` nu, puis
+à `/verification` nu, puis au tableau de bord : destination perdue. Et
+A-01 disait les réponses du simulateur « conservées » sans rien envoyer
+(WF-02 étape 3). `avecSuite` (domaine) porte la suite entre connexion,
+inscription et vérification ; `lienOuvrirUnDossier` donne l'ouverture pour
+suite au visiteur. `repriseDuSimulateur` retient objectif, diplôme et
+anglais, réponses proposées seulement ; `inscrire` crée le profil dans
+l'écriture du compte ; `annonceDeReprise` ne nomme que ce qui est repris.
+Budget, départ et accompagnement ne sont pas repris : décision de schéma.
+Ne pas écrire `/inscription` ou `/verification` sans `avecSuite` sur un
+chemin qui porte une suite, ne pas annoncer une reprise qui n'a pas lieu.
+Rouge avant (13 tests). Lire le registre, entrée S.240.
+
 ### S.239 — R-6 : le profil ne promet rien sur la checklist — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-6 »), empilé sur S.238

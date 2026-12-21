@@ -38,5 +38,7 @@ export default async function PageInscription({
   if ((await acteurCourant()) !== null) {
     redirect(suiteInterne((await searchParams).suite) ?? "/tableau-de-bord");
   }
-  return <Inscription publiees={await pagesPubliees()} />;
+  const suite = suiteInterne((await searchParams).suite);
+  // R-7 : la suite traverse l'inscription, jusqu'à la vérification.
+  return <Inscription publiees={await pagesPubliees()} suite={suite} />;
 }
