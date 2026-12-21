@@ -24,7 +24,13 @@ import {
   type Collecte,
   type StatutFiche,
 } from "@/domain/backoffice/veille";
-import type { Compte, StatutCompte } from "@/domain/backoffice/comptes";
+import {
+  PAGE_COMPTES,
+  motsDeRecherche,
+  type Compte,
+  type EtendueDesComptes,
+  type StatutCompte,
+} from "@/domain/backoffice/comptes";
 import type { Paiement, EtatOperateur, EtatRapprochement } from "@/domain/backoffice/reconciliation";
 import type { EcritureAudit, CategorieAudit } from "@/domain/backoffice/audit";
 import type { PieceEnEchec } from "@/domain/backoffice/revue";
@@ -224,17 +230,26 @@ export async function collecte(): Promise<Collecte | null> {
   };
 }
 
-/** Comptes — B-03, WF-15. */
-export async function comptes(recherche?: string): Promise<Compte[]> {
-  const lignes = await db.user.findMany({
-    where: {
-      // Un compte anonymisé n'est plus un compte : plus de nom, plus
-      // d'adresse, personne à suspendre ni à rétablir (RG-10.4).
-      deletedAt: null,
-      ...(recherche ? { email: { contains: recherche, mode: "insensitive" as const } } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    take: 50,
+/**
+ * Les comptes qui attendent un geste de l'opérateur : une suppression
+ * demandée (RG-10.4, échéance réglementaire) ou une correction de dépôt en
+ * attente (S.90). Ce sont eux que la page ne doit jamais perdre.
+ */
+const ATTEND_UN_GESTE = {
+  OR: [
+    { deletionRequestedAt: { not: null } },
+    { applications: { some: { correctionsDeDepot: { some: { status: "EN_ATTENTE" as const } } } } },
+  ],
+};
+
+/** Une seule forme de ligne pour les trois requêtes de B-03. */
+const lignesDeComptes = (demande: {
+  where: Prisma.UserWhereInput;
+  orderBy: Prisma.UserOrderByWithRelationInput;
+  take?: number;
+}) =>
+  db.user.findMany({
+    ...demande,
     include: {
       consents: { where: { revokedAt: null, granted: true } },
       secondFacteur: { select: { activeLe: true } },
@@ -249,61 +264,141 @@ export async function comptes(recherche?: string): Promise<Compte[]> {
     },
   });
 
-  return lignes.map((u) => {
-    const credits = u.applications.flatMap((a) => a.credits);
-    const octroyees = credits.filter((c) => c.delta > 0).reduce((n, c) => n + c.delta, 0);
-    const solde = credits.reduce((n, c) => n + c.delta, 0);
-    /*
-      Le pack effectif, et non la première transaction confirmée (S.92) :
-      après un passage à Dossier, celle-ci était l'Essentiel d'origine, et
-      une recharge payée en premier affichait « aucun ». Sur plusieurs
-      dossiers, le plus complet.
-    */
-    const rang = (code: string) => PACKS.findIndex((p) => p.code === code);
-    const effectif = u.applications
-      .map((a) => packEffectif(achatsCouvrants(a.credits)))
-      .filter((p): p is PackEffectif => p !== null)
-      .sort((a, b) => rang(b.code) - rang(a.code))[0];
-    const pack = effectif ? getPack(effectif.code) : undefined;
+/**
+ * Comptes — B-03, WF-15.
+ *
+ * ── La page ne perd plus personne — R-1, S.235 ───────────────────────
+ *
+ * La lecture rendait les cinquante comptes les plus récents, et l'écran
+ * cherchait dans ces cinquante-là. Au cinquante-et-unième inscrit, un
+ * compte plus ancien ne se suspendait plus, et sa suppression demandée
+ * comme sa demande de correction de dépôt sortaient de l'écran sans que
+ * rien le dise.
+ *
+ * Sans recherche : la page des plus récents **et** tous les comptes qui
+ * attendent un geste, quel que soit leur âge, en tête de liste.
+ *
+ * Avec recherche : tous les comptes sont interrogés, sur le prénom, le nom
+ * et l'adresse ; chaque mot doit se lire dans l'un des trois (les mots du
+ * domaine, que l'écran relit pareil). Une page de plus un, pour que
+ * l'appelant sache dire qu'il en reste.
+ */
+export async function comptes(recherche?: string): Promise<Compte[]> {
+  const mots = recherche ? motsDeRecherche(recherche) : [];
+  // Un compte anonymisé n'est plus un compte : plus de nom, plus
+  // d'adresse, personne à suspendre ni à rétablir (RG-10.4).
+  const vivants = { deletedAt: null };
 
-    return {
-      id: u.id,
-      nom: [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email,
-      email: u.email,
-      inscritLe: iso(u.createdAt),
-      dossiers: u.applications.length,
-      pack: pack?.libelle ?? "aucun",
-      consentements: u.consents.map((c) => c.kind),
-      analysesUtilisees: octroyees - solde,
-      analysesTotal: octroyees,
-      statut: statutDuCompte(u),
-      role: u.role,
-      secondFacteur: Boolean(u.secondFacteur?.activeLe),
-      depots: u.applications.flatMap((a) =>
-        a.depositedOn && a.submittedAt
-          ? [
-              {
-                dossierId: a.id,
-                destination:
-                  (a.visaRule && editorialDe(a.visaRule.countryCode, a.visaRule.visaType)?.pays) ??
-                  a.visaRule?.countryCode ??
-                  "Dossier",
-                deposeLe: depuisDateCivile(a.depositedOn),
-                declareLe: a.submittedAt.toISOString(),
-                demande: a.correctionsDeDepot[0]
-                  ? {
-                      id: a.correctionsDeDepot[0].id,
-                      deposeLe: depuisDateCivile(a.correctionsDeDepot[0].requestedDate),
-                      explication: a.correctionsDeDepot[0].explanation,
-                      demandeeLe: a.correctionsDeDepot[0].createdAt.toISOString(),
-                    }
-                  : null,
-              },
-            ]
-          : [],
-      ),
-    };
-  });
+  if (mots.length > 0) {
+    const trouves = await lignesDeComptes({
+      where: {
+        ...vivants,
+        AND: mots.map((mot) => ({
+          OR: [
+            { email: { contains: mot, mode: "insensitive" as const } },
+            { firstName: { contains: mot, mode: "insensitive" as const } },
+            { lastName: { contains: mot, mode: "insensitive" as const } },
+          ],
+        })),
+      },
+      orderBy: { createdAt: "desc" },
+      take: PAGE_COMPTES + 1,
+    });
+    return trouves.map(compteDepuisLaLigne);
+  }
+
+  const [attendus, recents] = await Promise.all([
+    lignesDeComptes({
+      where: { ...vivants, ...ATTEND_UN_GESTE },
+      orderBy: { createdAt: "asc" },
+    }),
+    lignesDeComptes({ where: vivants, orderBy: { createdAt: "desc" }, take: PAGE_COMPTES }),
+  ]);
+  /*
+    Les récents d'abord, dans leur ordre ; puis les demandes plus anciennes
+    qu'ils ne contiennent pas. Un compte présent des deux côtés n'est rendu
+    qu'une fois.
+  */
+  const vus = new Set(recents.map((u) => u.id));
+  return [...recents, ...attendus.filter((u) => !vus.has(u.id))].map(compteDepuisLaLigne);
+}
+
+/**
+ * Ce que la base compte — R-1, S.235. L'en-tête de B-03 lisait la longueur
+ * de la page : « 50 comptes » pour toujours.
+ */
+export async function etendueDesComptes(): Promise<EtendueDesComptes> {
+  const vivants = { deletedAt: null };
+  const [inscrits, dossiers, suppressions, corrections] = await Promise.all([
+    db.user.count({ where: vivants }),
+    db.application.count({ where: { user: vivants } }),
+    db.user.count({ where: { ...vivants, deletionRequestedAt: { not: null } } }),
+    db.user.count({
+      where: {
+        ...vivants,
+        applications: { some: { correctionsDeDepot: { some: { status: "EN_ATTENTE" } } } },
+      },
+    }),
+  ]);
+  return { inscrits, dossiers, suppressions, corrections };
+}
+
+type LigneDeCompte = Awaited<ReturnType<typeof lignesDeComptes>>[number];
+
+function compteDepuisLaLigne(u: LigneDeCompte): Compte {
+  const credits = u.applications.flatMap((a) => a.credits);
+  const octroyees = credits.filter((c) => c.delta > 0).reduce((n, c) => n + c.delta, 0);
+  const solde = credits.reduce((n, c) => n + c.delta, 0);
+  /*
+    Le pack effectif, et non la première transaction confirmée (S.92) :
+    après un passage à Dossier, celle-ci était l'Essentiel d'origine, et
+    une recharge payée en premier affichait « aucun ». Sur plusieurs
+    dossiers, le plus complet.
+  */
+  const rang = (code: string) => PACKS.findIndex((p) => p.code === code);
+  const effectif = u.applications
+    .map((a) => packEffectif(achatsCouvrants(a.credits)))
+    .filter((p): p is PackEffectif => p !== null)
+    .sort((a, b) => rang(b.code) - rang(a.code))[0];
+  const pack = effectif ? getPack(effectif.code) : undefined;
+
+  return {
+    id: u.id,
+    nom: [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email,
+    email: u.email,
+    inscritLe: iso(u.createdAt),
+    dossiers: u.applications.length,
+    pack: pack?.libelle ?? "aucun",
+    consentements: u.consents.map((c) => c.kind),
+    analysesUtilisees: octroyees - solde,
+    analysesTotal: octroyees,
+    statut: statutDuCompte(u),
+    role: u.role,
+    secondFacteur: Boolean(u.secondFacteur?.activeLe),
+    depots: u.applications.flatMap((a) =>
+      a.depositedOn && a.submittedAt
+        ? [
+            {
+              dossierId: a.id,
+              destination:
+                (a.visaRule && editorialDe(a.visaRule.countryCode, a.visaRule.visaType)?.pays) ??
+                a.visaRule?.countryCode ??
+                "Dossier",
+              deposeLe: depuisDateCivile(a.depositedOn),
+              declareLe: a.submittedAt.toISOString(),
+              demande: a.correctionsDeDepot[0]
+                ? {
+                    id: a.correctionsDeDepot[0].id,
+                    deposeLe: depuisDateCivile(a.correctionsDeDepot[0].requestedDate),
+                    explication: a.correctionsDeDepot[0].explanation,
+                    demandeeLe: a.correctionsDeDepot[0].createdAt.toISOString(),
+                  }
+                : null,
+            },
+          ]
+        : [],
+    ),
+  };
 }
 
 /**

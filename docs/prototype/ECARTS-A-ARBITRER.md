@@ -14221,6 +14221,61 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.235 — R-1 : B-03 atteint tous les comptes
+
+21/12/2026, lot demandé par le responsable (« Corriger R-1 »), empilé sur
+S.232 à S.234 dans la même branche (#376, non fusionnée). Rattachement :
+B-03, WF-15, RG-10.4 (suppression demandée), S.90 (correction de dépôt),
+RG-15.1.
+
+**Le défaut.** `comptes()` rendait les cinquante comptes les plus récents
+(`take: 50`) et l'écran cherchait dans ces cinquante lignes, dans le
+navigateur ; `GET /api/admin/utilisateurs?recherche=` existait sans
+appelant et ne lisait que l'adresse. Au cinquante-et-unième inscrit, un
+compte plus ancien ne se suspendait plus, sa suppression demandée
+(échéance réglementaire) et sa demande de correction de dépôt sortaient
+de l'écran, et l'en-tête annonçait « 50 comptes » pour toujours.
+
+**Reproduit rouge** sur base jetable (`smoke:depot`, 58 comptes dont trois
+anciens) : six vérifications en échec, dont la demande de correction et la
+suppression demandée absentes de la page, et la recherche par nom vide.
+
+**Correction.**
+
+- Lecture (`lecture/backoffice.ts`) : sans recherche, la page des
+  `PAGE_COMPTES` plus récents **et** tous les comptes qui attendent un
+  geste (`ATTEND_UN_GESTE` : suppression demandée, correction de dépôt en
+  attente), sans borne ni doublon. Avec recherche : tous les comptes, sur
+  prénom, nom et adresse, chaque mot devant se lire dans l'un des trois
+  (`motsDeRecherche`, relus pareil par l'écran) ; une ligne de plus que la
+  page, témoin d'un reste. `etendueDesComptes()` compte en base inscrits,
+  dossiers, suppressions et corrections.
+- Route : `tronquee` dit qu'une recherche déborde ; la ligne témoin n'est
+  pas servie. Bornes lues dans le domaine.
+- Écran : quand la base compte plus que la liste reçue, la recherche (deux
+  lettres au moins) part à la route après la frappe ; ce qu'elle ramène
+  rejoint la liste, filtres et diagnostic inchangés. L'écran dit ce qu'il
+  porte, attend la base avant de dire « aucun compte », dit un échec de
+  recherche et une recherche tronquée. Après une action, la recherche est
+  relue. L'en-tête et le compteur lisent la base.
+- Filtre « Correction de dépôt demandée » : la file de S.90 a son entrée,
+  et l'en-tête compte ces demandes.
+
+**Écart assumé avec la recommandation de la revue.** Pas de pagination
+« page suivante » : la recherche en base atteint n'importe quel compte et
+les demandes en attente sont toujours chargées. Le filtre « Email non
+vérifié » ne porte que sur la liste chargée, et l'écran dit ce qu'elle
+contient. À rouvrir si le responsable veut feuilleter tous les comptes.
+
+**Preuves.** `smoke:depot` : treize vérifications du scénario vertes après
+(six rouges avant). `tests/ui/b03-etendue.test.tsx` : quatorze tests
+(domaine, écran avec route simulée, gardes de source). Les tests B-03
+existants passent sans retouche.
+
+**À ne pas faire.** Ne pas remettre de borne sur les comptes qui attendent
+un geste ; ne pas refaire la recherche dans le navigateur quand la liste
+est partielle ; ne pas compter la page dans l'en-tête.
+
 ## S.234 — T-2 : les fumées ne rougissent plus au 02/01/2027
 
 21/12/2026, lot demandé par le responsable (« Corriger la fumée »), empilé

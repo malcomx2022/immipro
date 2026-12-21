@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { route } from "@/server/http/route";
 import { comptes } from "@/server/lecture/backoffice";
-import { MOTIF_MINIMUM_COMPTE } from "@/domain/backoffice/comptes";
+import {
+  MOTIF_MINIMUM_COMPTE,
+  PAGE_COMPTES,
+  RECHERCHE_MINIMUM_COMPTES,
+} from "@/domain/backoffice/comptes";
 import { suspendreOuRetablir } from "@/server/comptes/gestion";
 
 /**
@@ -35,9 +39,19 @@ export const GET = route({
   nom: "admin.utilisateurs",
   acces: "admin",
   limite: "lecture",
-  requete: z.object({ recherche: z.string().min(2).optional() }),
+  requete: z.object({
+    recherche: z.string().trim().min(RECHERCHE_MINIMUM_COMPTES).max(200).optional(),
+  }),
+  /*
+    R-1, S.235 — la recherche de B-03 passe ici dès que l'écran ne tient
+    pas tous les comptes. La lecture rend une ligne de plus que la page :
+    elle n'est pas servie, elle dit seulement qu'il en reste, et l'écran le
+    dit à son tour plutôt que de laisser croire à une liste complète.
+  */
   async traiter({ requete }) {
-    return { comptes: await comptes(requete.recherche) };
+    const lus = await comptes(requete.recherche);
+    const tronquee = requete.recherche !== undefined && lus.length > PAGE_COMPTES;
+    return { comptes: tronquee ? lus.slice(0, PAGE_COMPTES) : lus, tronquee };
   },
 });
 

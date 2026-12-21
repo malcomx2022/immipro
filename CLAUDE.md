@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.235 — R-1 : B-03 atteint tous les comptes — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-1 »), empilé sur S.234
+(#376). `comptes()` rendait les cinquante comptes les plus récents et
+l'écran cherchait dans ceux-là : un compte plus ancien ne se suspendait
+plus, sa suppression demandée et sa demande de correction de dépôt
+sortaient de B-03. La lecture rend la page (`PAGE_COMPTES`) **et** tous les
+comptes qui attendent un geste ; la recherche part à la route dès que la
+base compte plus que la liste (prénom, nom, adresse, mot à mot), et
+l'écran dit ce qu'il porte, un reste (`tronquee`) ou un échec. En-tête et
+compteur lisent `etendueDesComptes()`. Filtre « Correction de dépôt
+demandée ». Pas de « page suivante » : écart assumé, à rouvrir sur
+demande. Ne pas reborner les comptes en attente, ne pas chercher dans le
+navigateur sur une liste partielle. Rouge avant : six vérifications de
+`smoke:depot`. Lire le registre, entrée S.235.
+
 ### S.234 — T-2 : les fumées ne rougissent plus au 02/01/2027 — 21/12/2026
 
 Lot demandé par le responsable (« Corriger la fumée »), empilé sur S.233
