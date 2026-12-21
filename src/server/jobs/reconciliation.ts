@@ -240,8 +240,17 @@ export async function reconcilierLesPaiements(
       // L'expiration ne ferme pas le dossier de la réclamation : l'écart
       // reste ouvert, et un paiement retrouvé plus tard se rattrape à la
       // main depuis B-04. Ce qui est fermé, c'est l'attente côté écran.
-      await db.transaction.update({
-        where: { id: transaction.id },
+      /*
+        S.232 — l'expiration est conditionnée à l'état lu. La passe lit son
+        lot puis consulte le fournisseur ligne à ligne : un webhook signé
+        arrivé entre-temps confirme et crédite, la consultation rend alors
+        un « rejeu », et l'écriture par identifiant seul reposait
+        `EXPIREE` sur un paiement encaissé (INV-7) — sorti de l'encaissé
+        en B-04, irremboursable, plus jamais relu. Devancée, la passe ne
+        touche à rien et ne compte rien.
+      */
+      const expiree = await db.transaction.updateMany({
+        where: { id: transaction.id, status: transaction.status, confirmedAt: null },
         // Le motif est celui que la plateforme peut honnêtement prononcer :
         // personne n'a refusé ce paiement, personne n'a répondu (N.B).
         // La date de l'échec est celle de ce passage, pas celle de
@@ -249,7 +258,7 @@ export async function reconcilierLesPaiements(
         // motif (O.B), et entre les deux il y a le délai de rattrapage.
         data: { status: "EXPIREE", failureCause: "DELAI_DEPASSE", failureCauseAt: maintenant },
       });
-      bilan.expirees += 1;
+      bilan.expirees += expiree.count;
     }
   }
 

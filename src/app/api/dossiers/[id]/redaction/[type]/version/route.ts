@@ -3,7 +3,7 @@ import { z } from "zod";
 import { route } from "@/server/http/route";
 import { db } from "@/lib/db";
 import { echec } from "@/server/http/echecs";
-import { pieceARediger, reponsesDeLEntretien } from "@/server/lecture/redaction";
+import { pieceAEcrire, reponsesDeLEntretien } from "@/server/lecture/redaction";
 import { exigerRedactionAssistee } from "@/server/acces/droits";
 import { redactionConfiguree } from "@/server/redaction/redacteur";
 import { mettreEnForme } from "@/server/redaction/mise-en-forme";
@@ -71,7 +71,7 @@ export const POST = route({
   limite: "sensible",
   corps: GESTE,
   async traiter({ corps, params, acteur }) {
-    const piece = await pieceARediger(params.id!, params.type!, acteur!.id);
+    const piece = await pieceAEcrire(params.id!, params.type!, acteur!.id);
     const dernier = piece.dernierRang ?? 0;
 
     if (corps.geste === "reecriture") {

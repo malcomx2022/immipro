@@ -66,13 +66,13 @@ describe("la route n'écrit que la réponse, et résout le reste", () => {
   });
 
   /**
-   * La garde d'accès vit dans `pieceARediger`, qui filtre déjà sur
+   * La garde d'accès vit dans `pieceARediger`, que `pieceAEcrire` appelle : elle filtre sur
    * `application.userId` et sur le remède « rédiger ». L'écrire une
    * seconde fois ici en ferait deux copies, et deux copies d'une règle
    * d'accès finissent par diverger.
    */
   it("l'accès passe par la lecture, qui le porte déjà", () => {
-    expect(route).toContain("pieceARediger(params.id!, params.type!, acteur!.id)");
+    expect(route).toContain("pieceAEcrire(params.id!, params.type!, acteur!.id)");
     expect(sansCommentaires(route)).not.toMatch(/userId|application: \{/u);
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { BlocEchec } from "@/components/ui/BlocEchec";
 import { Button } from "@/components/ui/Button";
@@ -229,6 +230,30 @@ export function Profil({
           Tu peux compléter ton profil plus tard
         </p>
       </div>
+
+      {/* S.232 — le compte, sa sécurité et les consentements n'avaient aucune
+          entrée depuis l'espace candidat : on n'y arrivait que par l'adresse.
+          Sessions, double authentification, export et suppression s'y font. */}
+      <nav
+        aria-label="Compte et données"
+        className="flex flex-col gap-1 border-t border-ink-300 pt-4"
+      >
+        <Link href="/compte" className="flex min-h-touch items-center text-14 text-accent-700 underline">
+          Mon compte : identité et adresse email
+        </Link>
+        <Link
+          href="/compte/securite"
+          className="flex min-h-touch items-center text-14 text-accent-700 underline"
+        >
+          Sécurité : mot de passe, sessions et double authentification
+        </Link>
+        <Link
+          href="/consentements"
+          className="flex min-h-touch items-center text-14 text-accent-700 underline"
+        >
+          Consentements, rappels, export et suppression de mes données
+        </Link>
+      </nav>
     </form>
   );
 }

@@ -14221,6 +14221,63 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.232 — revue de lancement : quatre écritures tranchées une fois, deux liens
+
+21/12/2026, lot demandé par le responsable (« revue fonctionnelle complète,
+écrans et backend, vérifier tous les tests unitaires et d'intégration pour
+finaliser le lancement »). Base : `main` `453033a` (#373 fusionnée).
+Rattachement : INV-5, INV-6, INV-7, WF-05, WF-07, WF-08, WF-09, WF-10,
+RG-10.1, RG-10.2, RG-15.1. Revue :
+[`revue-lancement-2026-12-21.md`](../revue/revue-lancement-2026-12-21.md).
+
+Rejoué en local, PostgreSQL réel : `npm run check` (226 fichiers, 4 486
+tests sur la base), suite verte à horloge avancée au 02/01/2027, au
+01/07/2027 et au 02/01/2028, audit, construction, `prisma validate`,
+migrations, 32 fumées, banc de recette et deux diagnostics IA, tous verts
+(2 468 vérifications). Non exécutés : `shellcheck`, `nginx -t`, Firefox,
+WebKit, bac à sable de paiement.
+
+Relevé de production du 21/12, pages publiques seulement : **aucune
+destination servie** (« Aucune destination n'est publiée pour l'instant »),
+le guide Pays-Bas reste en ligne avec le montant 2026 ; pages juridiques
+en 200, données personnelles en version 5.
+
+Corrigé, chacun rouge avant sur base jetable :
+
+- **K-1, INV-7.** `reconcilierLesPaiements` reposait `EXPIREE` sur un
+  paiement confirmé pendant la passe (lot lu, écriture par identifiant
+  seul). L'expiration est conditionnée à l'état lu et à `confirmedAt` nul.
+- **K-2, RG-10.2.** `cloturerLeDossier` se rejouait : purge annoncée
+  repoussée, issue réécrite, dossier archivé rouvert. Écriture sous
+  condition d'état (`ETATS_A_CLOTURER`).
+- **K-3, INV-5 et INV-6.** Les trois écritures d'une pièce à rédiger
+  passaient sur un dossier figé ou purgé. `pieceAEcrire` refuse
+  `dossier_fige` ; lecture et export restent ouverts.
+- **K-4, WF-07.** `repondreALaRelecture` : journal, écriture conditionnelle
+  et alerte dans une transaction (frère de S.230).
+- **K-5, K-6.** « Régler mes alertes par email » mène à `/compte/rappels` ;
+  `/profil` porte les liens vers le compte, la sécurité et les
+  consentements, jusque-là sans entrée.
+
+Preuves : `smoke:reconciliation` (+2), `smoke:transitions` (+4, dont deux
+clôtures simultanées), `smoke:relecture` (+4 sur dix courses : 20 réponses,
+20 traces et 20 alertes avant, 10 après), `tests/redaction-dossier-fige.test.ts`
+(17). `npm run check` : 227 fichiers, 4 506 tests. Sans migration ni
+variable.
+
+Ouverts, à décider (revue, § 4) : B-03 limité aux 50 comptes les plus
+récents (R-1) ; publication immédiate d'un brouillon à relecture échue,
+« publié » mais invisible (R-2) ; fiche d'emploi rendue avec le gabarit
+« études » (R-3) ; `/dossiers/nouveau` qui présélectionne la première
+fiche (R-4) ; refus d'adresse non vérifiée sans lien (R-5) ; promesse du
+profil sur la checklist (R-6) ; et neuf constats rapportés, non reproduits.
+
+Reste au responsable, dans l'ordre : relire NL et CH et consigner le
+relevé (aucune destination n'est servie), publier ou programmer NL 2027
+avant le 31/12, puis la graine NL 2027 (B-3) sans laquelle la porte rougit
+le 01/01/2027. Aucun préalable levé, aucune fusion ni déploiement par ce
+lot.
+
 ## S.231 — anciens noms des clés de paiement retirés (B-2)
 
 06/12/2026, lot demandé par le responsable après son relevé sur le VPS

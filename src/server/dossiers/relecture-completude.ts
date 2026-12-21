@@ -56,6 +56,8 @@ export async function demanderUneRelecture(applicationId: string, explication: s
   }
 }
 
+const DEMANDE_DEJA_REPONDUE = "Cette demande a déjà reçu sa réponse.";
+
 /**
  * Le relecteur répond. La réponse est **pour le candidat** : elle passe
  * par le vocabulaire interdit de l'écran candidat — ni promesse, ni note
@@ -71,7 +73,7 @@ export async function repondreALaRelecture(
   });
   if (!demande) throw echec("introuvable");
   if (demande.status !== "EN_ATTENTE") {
-    throw echec("etat_incompatible", { corps: "Cette demande a déjà reçu sa réponse." });
+    throw echec("etat_incompatible", { corps: DEMANDE_DEJA_REPONDUE });
   }
   const fautes = verifierTexte(reponse, INTERDITS_ECRAN_CANDIDAT);
   if (fautes.length > 0) {
@@ -82,20 +84,33 @@ export async function repondreALaRelecture(
     });
   }
 
-  await journaliser({
-    acteurId,
-    action: "dossier.completude.relecture",
-    cible: `application:${demande.applicationId}`,
-    motif: reponse,
-    details: { demandeId },
-  });
   const avis = avisDeRelecture(reponse);
-  const [maj] = await db.$transaction([
-    db.completenessReviewRequest.update({
-      where: { id: demandeId },
+  /*
+    S.232 — l'écriture est conditionnelle, et la trace tient avec elle :
+    le frère de S.230. La réponse lisait `EN_ATTENTE` puis écrivait sans
+    condition ; deux relecteurs simultanés passaient tous deux la lecture,
+    chacun journalisé et annoncé au candidat, la seconde réponse écrasant
+    la première. La demande devancée est refusée, sans trace ni alerte.
+  */
+  return db.$transaction(async (tx) => {
+    await journaliser(
+      {
+        acteurId,
+        action: "dossier.completude.relecture",
+        cible: `application:${demande.applicationId}`,
+        motif: reponse,
+        details: { demandeId },
+      },
+      tx,
+    );
+    const prise = await tx.completenessReviewRequest.updateMany({
+      where: { id: demandeId, status: "EN_ATTENTE" },
       data: { status: "TRAITEE", resolvedAt: maintenant, resolvedBy: acteurId, answer: reponse.trim() },
-    }),
-    db.notification.create({
+    });
+    if (prise.count === 0) {
+      throw echec("etat_incompatible", { corps: DEMANDE_DEJA_REPONDUE });
+    }
+    await tx.notification.create({
       data: {
         userId: demande.application.userId,
         applicationId: demande.applicationId,
@@ -103,9 +118,9 @@ export async function repondreALaRelecture(
         title: avis.titre,
         body: avis.corps,
       },
-    }),
-  ]);
-  return maj;
+    });
+    return tx.completenessReviewRequest.findUniqueOrThrow({ where: { id: demandeId } });
+  });
 }
 
 /** La file du relecteur, la plus ancienne d'abord. */

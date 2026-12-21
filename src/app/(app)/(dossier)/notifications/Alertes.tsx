@@ -220,7 +220,7 @@ export function Alertes({ alertes, nonLues: nonLuesServeur, total, maintenant, d
 
       <div className="flex flex-col gap-2 border-t border-ink-300 pt-4">
         <Link
-          href="/profil"
+          href="/compte/rappels"
           className="flex min-h-touch items-center text-14 text-accent-700 underline"
         >
           Régler mes alertes par email

@@ -77,6 +77,26 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.232 — revue de lancement, quatre écritures tranchées une fois — 21/12/2026
+
+Lot demandé par le responsable (revue complète écrans et backend, tests
+rejoués). Base `453033a` (#373 fusionnée). Porte locale verte : 4 486
+tests (verts aussi à horloge 02/01/2027 et 02/01/2028), 32 fumées sur
+PostgreSQL réel ; Firefox, WebKit, `shellcheck` et `nginx -t` non joués
+ici. Production le 21/12 : **aucune destination servie** (relectures NL et
+CH échues), guide Pays-Bas toujours en ligne. Corrigé, rouge avant :
+réconciliation qui reposait `EXPIREE` sur un paiement confirmé pendant la
+passe (INV-7) ; clôture rejouable qui repoussait la purge annoncée ;
+écriture d'une pièce à rédiger sur un dossier figé (`pieceAEcrire`) ;
+deux réponses simultanées à une relecture de complétude ; lien des
+alertes par email ; `/profil` mène au compte, à la sécurité et aux
+consentements. Ne pas revenir à une lecture suivie d'une écriture
+inconditionnelle sur ces quatre sites. Ouverts à décider : B-03 limité à
+50 comptes (R-1), publication immédiate d'un brouillon à relecture échue
+(R-2), fiche d'emploi au gabarit « études » (R-3), et la suite. NL 2027
+(B-1, B-3) reste dû avant le 31/12. Lire
+[la revue](docs/revue/revue-lancement-2026-12-21.md).
+
 ### S.231 — anciens noms des clés de paiement retirés (B-2) — 06/12/2026
 
 Lot demandé par le responsable après son relevé sur le VPS : `.env.app` ne

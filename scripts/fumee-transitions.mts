@@ -310,6 +310,43 @@ try {
     verifier(dossier.status === "ISSUE_DECLAREE", `l'issue est enregistrée (${dossier.status})`);
     verifier(dossier.readyAt === null, "et la date de mise en état est retirée");
     verifier(purgeLe > new Date(), "la date de purge est annoncée à l'avance (RG-10.2)");
+
+    // S.232 — une clôture se prononce une fois. Rejouée un mois plus tard,
+    // elle repoussait la purge annoncée et réécrivait l'issue.
+    const codeDe = (e: unknown) => (e as { echec?: { code?: string } }).echec?.code ?? String(e);
+    const plusTard = new Date(Date.now() + 20 * 86_400_000);
+    const rejeu = await cloturerLeDossier(dossier, "ACCEPTE", null, plusTard).then(() => null, codeDe);
+    verifier(rejeu === "etat_incompatible", `une seconde clôture est refusée (${rejeu})`);
+    const relu = await db.application.findUniqueOrThrow({ where: { id: dossier.id } });
+    verifier(
+      relu.purgeDueAt?.getTime() === purgeLe.getTime() && relu.issue === "RENONCE",
+      "la purge annoncée et l'issue déclarée ne bougent pas",
+    );
+
+    // Deux clôtures à la même milliseconde : la base n'en retient qu'une.
+    const { application: autre } = await dossierPret(r.id);
+    const course = await Promise.allSettled([
+      cloturerLeDossier(autre, "RENONCE", "premier onglet"),
+      cloturerLeDossier(autre, "REFUSE", "second onglet"),
+    ]);
+    verifier(
+      course.filter((c) => c.status === "fulfilled").length === 1,
+      "deux clôtures simultanées : une seule est retenue",
+    );
+
+    // Un dossier archivé, déjà purgé, ne se rouvre pas par une clôture.
+    const { application: archive } = await dossierPret(r.id);
+    const purge = new Date();
+    await db.application.update({
+      where: { id: archive.id },
+      data: { status: "ARCHIVE", readyAt: null, purgedAt: purge, purgeDueAt: purge },
+    });
+    const surArchive = await cloturerLeDossier(archive, "ACCEPTE", null).then(() => null, codeDe);
+    const archiveRelu = await db.application.findUniqueOrThrow({ where: { id: archive.id } });
+    verifier(
+      surArchive === "etat_incompatible" && archiveRelu.status === "ARCHIVE",
+      `un dossier archivé ne redevient pas clôturable (${surArchive}, ${archiveRelu.status})`,
+    );
   }
 
   console.log("\nWF-11 — une divergence critique prévient TOUS les dossiers prêts");
