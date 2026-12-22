@@ -14221,6 +14221,33 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.241 — audit : `mysql2` mis à jour
+
+**Date** : 22/12/2026. **Demande** : le responsable (« Corriger l'audit »),
+après l'échec de la porte de #379 à la seule étape « Audit des
+dépendances ». **Base** : S.240, lot empilé sur la PR #379.
+
+**Constat.** Avis GHSA-f763-mv98-7rv9 (élevée), publié le 21/12 :
+`mysql2` ≤ 3.24.6, injection SQL sous le mode serveur
+`NO_BACKSLASH_ESCAPES`. Le paquet vient de l'outil `prisma` 7.10.1, qui
+l'épingle en 3.24.4 ; la surcharge du dépôt (`^3.24.5`) l'installait en
+3.24.5. ImmiPro n'ouvre aucune connexion MySQL (PostgreSQL seul) : le code
+vulnérable n'est pas atteint, mais la porte refuse toute élevée sans motif,
+sur toute branche, `main` comprise.
+
+**Correction.** La surcharge imbriquée sous `prisma` passe à `^3.25.0`,
+première version stable corrigée ; les verrous résolvent 3.27.0. Même
+correction dans `docker/prisma-cli`. Le verrou perd `named-placeholders`
+(plus requis par `mysql2`) et relève une dépendance transitive de
+`mysql2`. Aucune exception ajoutée : D-35 reste seule.
+
+**Preuves.** `check:audit` vert (une acceptée, dix modérées ou moindres) ;
+`prisma generate`, `prisma validate`, `smoke:migrations`, `check` et
+`build` rejoués.
+
+**Restes.** Retirer la surcharge quand `prisma` n'épingle plus une
+`mysql2` vulnérable. L'image de production n'est pas reconstruite ici.
+
 ## S.240 — R-7 : la suite traverse l'inscription, le simulateur alimente le profil
 
 **Date** : 21/12/2026. **Demande** : le responsable (« Corriger R-7 »).

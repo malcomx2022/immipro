@@ -77,6 +77,18 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.241 — audit : `mysql2` mis à jour — 22/12/2026
+
+Lot demandé par le responsable (« Corriger l'audit »), empilé sur S.240
+(#379), qui échouait au seul `check:audit`. `mysql2` ≤ 3.24.6 (élevée,
+GHSA-f763-mv98-7rv9, publié le 21/12), épinglé en 3.24.4 par `prisma`,
+passe à 3.27.0 par la surcharge imbriquée sous `prisma` (`^3.25.0`). Même
+correction dans `docker/prisma-cli`. ImmiPro n'ouvre aucune connexion
+MySQL ; aucune exception ajoutée, D-35 reste seule. Éprouvé par `prisma
+generate`, `validate`, `smoke:migrations`, `check`, `build`. Retirer la
+surcharge quand `prisma` n'épingle plus une `mysql2` vulnérable. Lire le
+registre, entrée S.241.
+
 ### S.240 — R-7 : la suite traverse l'inscription, le simulateur alimente le profil — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-7 »), empilé sur S.239
