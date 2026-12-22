@@ -77,6 +77,19 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.243 — R-9 : un relevé ne change pas le rédacteur d'un brouillon — 22/12/2026
+
+Lot demandé par le responsable (« Corriger R-9 »). Base `25491f3` (#379
+fusionnée). Un relevé « À jour » écrasait `verifiedBy` sur tout brouillon :
+après le relevé d'un collègue, le rédacteur publiait seul son seuil
+(WF-14 § 4 contourné) et le journal nommait le collègue. Sur un brouillon
+jamais publié, le relevé avance les dates mais garde le rédacteur ; il est
+journalisé (`regle.releve-brouillon`). Version en vigueur ou dépubliée par
+échéance : inchangé. Ne pas réécrire `verifiedBy` d'un brouillon jamais
+publié hors de `enregistrerLesTextes`. Rouge avant (deux tests, une
+vérification de `smoke:publication`). Aucune donnée réécrite. Lire le
+registre, entrée S.243.
+
 ### S.242 — R-8 : B-08 publie ce que l'écran montre — 22/12/2026
 
 Lot demandé par le responsable (« Corriger R-8 »), empilé sur S.241

@@ -774,6 +774,7 @@ const CATEGORIE: Record<string, CategorieAudit> = {
   "facture.certification": "PAIEMENT",
   "regle.publication": "REGLE",
   "regle.republication": "REGLE",
+  "regle.releve-brouillon": "REGLE",
   "regle.publication.programmee": "REGLE",
   "regle.publication.programmation_annulee": "REGLE",
   "regle.publication.programmation_refusee": "REGLE",

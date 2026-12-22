@@ -107,6 +107,14 @@ export type ActionAuditee =
    */
   | "regle.republication"
   /**
+   * Le relevé « à jour » d'un brouillon jamais publié — R-9, S.243.
+   *
+   * Sur un tel brouillon, `verifiedBy` est le rédacteur que WF-14 § 4
+   * compare au publicateur : le relevé ne l'écrit plus. Qui a relu la
+   * source n'a alors plus de colonne pour le dire, et se trace ici.
+   */
+  | "regle.releve-brouillon"
+  /**
    * La programmation d'une publication, son annulation, et le refus que
    * la passe oppose le jour dit — S.227. La publication elle-même, quand
    * elle a lieu, reste `regle.publication`.

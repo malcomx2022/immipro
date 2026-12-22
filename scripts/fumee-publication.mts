@@ -1881,6 +1881,26 @@ try {
     }
     verifier(refuse.includes(SEUIL), "le rédacteur du seuil ne publie pas seul (WF-14 §4)");
 
+    /*
+      R-9 (S.243) : le relevé d'un collègue ne lève pas ce refus. Avant, il
+      faisait du collègue le rédacteur : le rédacteur publiait alors son
+      propre seuil, et c'est au collègue que la publication était refusée.
+    */
+    await consignerLeReleve(ecrit.id, "A_JOUR", undefined, AUTRE);
+    let refuseApresReleve = "";
+    try {
+      await publierLaRegle(ecrit.id, REDACTEUR, "Seuil relevé, source relue par un collègue");
+    } catch (erreur) {
+      refuseApresReleve = corpsDe(erreur);
+    }
+    verifier(
+      refuseApresReleve.includes(SEUIL),
+      "après le relevé « à jour » d'un collègue, le rédacteur du seuil ne publie toujours pas seul (R-9)",
+    );
+    await db.sourceCheck.deleteMany({
+      where: { sourceUrl: (await db.visaRule.findUniqueOrThrow({ where: { id: ecrit.id } })).sourceUrl },
+    });
+
     const publiee = await publierLaRegle(ecrit.id, AUTRE, "Relu par un second opérateur");
     verifier(publiee.publiee === ecrit.id && publiee.divergenceMiseEnFile, "un second opérateur publie, la divergence part");
     await propagerLaPublication(ecrit.id);
@@ -1959,6 +1979,26 @@ try {
     verifier(
       !releve.republiee && v2.status === "DRAFT" && v2.publishedAt === null,
       `un relevé ne met pas en ligne un brouillon jamais publié (${v2.status})`,
+    );
+
+    /*
+      R-9 (S.243) : le relevé d'un tiers ne fait pas de lui le rédacteur.
+      AUTRE relève « à jour » le brouillon écrit par REDACTEUR ; REDACTEUR
+      reste le rédacteur. Le refus de publication qui en dépend est éprouvé
+      plus haut, sur le brouillon au seuil modifié : celui-ci n'est qu'une
+      clarification, que son rédacteur publie seul.
+    */
+    await consignerLeReleve(ecrit.id, "A_JOUR", undefined, AUTRE);
+    const apresTiers = await db.visaRule.findUniqueOrThrow({ where: { id: ecrit.id } });
+    verifier(
+      apresTiers.verifiedBy === REDACTEUR.email,
+      `le relevé d'un tiers laisse le rédacteur du brouillon (${apresTiers.verifiedBy})`,
+    );
+    verifier(
+      (await db.auditLog.count({
+        where: { action: "regle.releve-brouillon", target: `visaRule:${ecrit.id}`, actorId: AUTRE.id },
+      })) === 1,
+      "le relevé du tiers est au journal, à son nom",
     );
 
     const publiee = await publierLaRegle(ecrit.id, AUTRE, "Relevé de la source du jour");

@@ -160,10 +160,19 @@ describe("la route de relecture écrit ce que WF-14 demande", () => {
   it("la relecture reste le champ, la remise en ligne laisse une ligne", () => {
     const put = route.slice(route.indexOf("export async function consignerLeReleve"));
     expect(route).toMatch(/RG-14\.4/u);
-    // Une seule ligne, et seulement quand la visibilité change.
-    expect([...put.matchAll(/journaliser\(/gu)]).toHaveLength(1);
+    /*
+      Deux lignes, chacune sous sa condition, jamais sur une relecture
+      ordinaire. La remise en ligne, quand la visibilité change. Et, depuis
+      R-9 (S.243), le relevé d'un brouillon jamais publié : `verifiedBy` y
+      est le rédacteur et n'est plus écrit, la colonne ne dit donc plus qui
+      a relu. La ligne ne double rien, elle remplace le champ absent.
+    */
+    expect([...put.matchAll(/journaliser\(/gu)]).toHaveLength(2);
     expect(put).toMatch(/if \(republier\) \{[\s\S]{0,120}journaliser\(/u);
     expect(put).toContain('action: "regle.republication"');
+    expect(put).toMatch(/if \(brouillonJamaisPublie\) \{[\s\S]{0,120}journaliser\(/u);
+    expect(put).toContain('action: "regle.releve-brouillon"');
+    expect(put).toContain("...(brouillonJamaisPublie ? {} : { verifiedBy: veilleur.email })");
   });
 
   /**

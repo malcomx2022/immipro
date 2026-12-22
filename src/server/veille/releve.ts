@@ -181,15 +181,50 @@ export async function consignerLeReleve(
   const republier =
     fiche.status === "DRAFT" && fiche.publishedAt !== null && fiche.nextReviewAt < jour;
 
+  /*
+    Un brouillon jamais publié garde son rédacteur — R-9, revue du
+    21/12/2026.
+
+    `verifiedBy` porte deux choses selon la fiche. Sur une version mise en
+    vigueur, c'est qui a relu la source (RG-14.4). Sur un brouillon jamais
+    publié, c'est qui l'a écrit : `publierLaRegle` le compare au
+    publicateur pour exiger un second opérateur (WF-14 § 4), et le journal
+    de publication le cite comme rédacteur. Le relevé l'écrasait : après le
+    relevé d'un collègue, le rédacteur publiait son propre texte, et le
+    journal nommait le collègue.
+
+    Les dates avancent toujours : la source a bien été relue, et S.233
+    exige une relecture non échue pour publier. Qui a relu ne se perd pas
+    pour autant — le relevé d'un brouillon est journalisé, puisque la
+    colonne ne peut plus le dire.
+  */
+  const brouillonJamaisPublie = fiche.status === "DRAFT" && fiche.publishedAt === null;
+
   const maj = await db.visaRule.update({
     where: { id: fiche.id },
     data: {
       verifiedAt: jour,
-      verifiedBy: veilleur.email,
+      ...(brouillonJamaisPublie ? {} : { verifiedBy: veilleur.email }),
       nextReviewAt: echeance,
       ...(republier ? { status: "PUBLISHED" as const } : {}),
     },
   });
+
+  if (brouillonJamaisPublie) {
+    await journaliser({
+      acteurId: veilleur.id,
+      action: "regle.releve-brouillon",
+      cible: `visaRule:${fiche.id}`,
+      motif: "Source relue « à jour » sur un brouillon jamais publié : le rédacteur est conservé",
+      details: {
+        pays: fiche.countryCode,
+        type: fiche.visaType,
+        version: fiche.version,
+        redigeePar: fiche.verifiedBy,
+        relueLe: jour.toISOString().slice(0, 10),
+      },
+    });
+  }
 
   if (republier) {
     await journaliser({

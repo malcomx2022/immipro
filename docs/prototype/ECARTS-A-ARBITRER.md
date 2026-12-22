@@ -14221,6 +14221,53 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.243 — R-9 : un relevé ne change pas le rédacteur d'un brouillon
+
+**Date** : 22/12/2026. **Demande** : le responsable (« Corriger R-9 »).
+**Base** : `25491f3` (#379 fusionnée). **Rattachement** : WF-14 § 4,
+RG-14.4, B-01, B-02.
+
+**Constat.** `VisaRule.verifiedBy` porte deux choses selon la fiche : sur une
+version mise en vigueur, qui a relu la source (RG-14.4) ; sur un brouillon
+jamais publié, qui l'a écrit — `publierLaRegle` le compare au publicateur
+pour exiger un second opérateur quand une condition bloquante change
+(WF-14 § 4), et le journal de publication le cite comme rédacteur.
+`consignerLeReleve` l'écrasait sur tout relevé « À jour ». Après le relevé
+d'un collègue sur son brouillon, le rédacteur publiait donc seul son propre
+seuil ; c'est au collègue que la publication était refusée, et le journal le
+nommait rédacteur.
+
+**Correction.** Sur un brouillon jamais publié (`DRAFT`, `publishedAt` nul),
+le relevé « À jour » avance toujours `verifiedAt` et `nextReviewAt` — la
+source a été relue, et S.233 exige une relecture non échue pour publier —
+mais ne touche plus `verifiedBy`. Qui a relu ne se perd pas : ce relevé est
+journalisé (`regle.releve-brouillon`, au nom du veilleur, rédacteur conservé
+dans les détails), puisque la colonne ne peut plus le dire. Version en
+vigueur et version dépubliée par échéance : inchangé, `verifiedBy` reste qui
+a relu, et la remise en ligne reste journalisée `regle.republication`.
+
+**Preuves.** `tests/releve-ne-change-pas-le-redacteur.test.ts`, quatre tests,
+deux rouges avant. `smoke:publication` sur PostgreSQL réel : trois
+vérifications ajoutées ; relevé d'origine remis, « après le relevé à jour
+d'un collègue, le rédacteur du seuil ne publie toujours pas seul » rougit et
+le second opérateur est refusé à sa place.
+
+**Décision antérieure relue.** `tests/veille-relecture.test.ts` gardait « une
+seule ligne de journal dans le relevé » : la relecture ne se journalise pas,
+la colonne fait foi (RG-14.4). Le test attend désormais deux lignes, chacune
+sous sa condition (`republier`, `brouillonJamaisPublie`), et l'écriture
+conditionnelle de `verifiedBy`. La décision tient : la ligne ajoutée
+n'existe que là où la colonne n'est plus écrite.
+
+**Règle.** Ne pas réécrire `verifiedBy` d'un brouillon jamais publié hors de
+`enregistrerLesTextes` : c'est le rédacteur que WF-14 § 4 lit.
+
+**Restes.** Aucune donnée réécrite : un brouillon déjà relevé par un tiers
+avant ce lot garde le nom du tiers ; le journal ne permet pas de retrouver
+le rédacteur d'origine. Une colonne distincte pour le rédacteur lèverait le
+double sens ; c'est une décision de schéma, non prise ici. Non éprouvé en
+navigateur : aucun écran ne change.
+
 ## S.242 — R-8 : B-08 publie ce que l'écran montre
 
 **Date** : 22/12/2026. **Demande** : le responsable (« Corriger R-8 »).
