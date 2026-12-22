@@ -7,8 +7,16 @@ import { lienOuvrirUnDossier } from "@/domain/comptes/entree-dossier";
  * connecté — relevé en test le 02/10/2026.
  */
 describe("Entrée dans un dossier depuis les pages publiques", () => {
-  it("un visiteur va à l'inscription", () => {
-    expect(lienOuvrirUnDossier(false, "pays-bas-etudes")).toBe("/inscription");
+  /*
+    R-7 (revue du 21/12/2026, S.240) : ce test attendait `/inscription` nu,
+    c'est-à-dire le défaut — la destination choisie était perdue à
+    l'inscription. Le visiteur va toujours à l'inscription, avec l'ouverture
+    du dossier pour suite.
+  */
+  it("un visiteur va à l'inscription, l'ouverture de sa destination pour suite", () => {
+    expect(lienOuvrirUnDossier(false, "pays-bas-etudes")).toBe(
+      "/inscription?suite=%2Fdossiers%2Fnouveau%3Fdestination%3Dpays-bas-etudes",
+    );
   });
 
   it("un candidat connecté va à l'ouverture, sur la destination choisie", () => {

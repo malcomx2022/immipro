@@ -113,16 +113,29 @@ export const champsRestants = (profil: Profil): number =>
 export const profilComplet = (profil: Profil): boolean => champsRestants(profil) === 0;
 
 /**
- * Ce qui remplace « 80 % » : un décompte, et ce qu'il apporte. Le message dit
- * à quoi sert le champ suivant, pas où en est une jauge.
+ * Ce qui remplace « 80 % » : un décompte.
+ *
+ * ── Le profil n'agit pas sur la checklist (R-6, S.239) ──────────────
+ *
+ * Le libellé disait « Chaque champ rempli affine ta checklist », puis
+ * « Ta checklist tient compte de toutes ces informations ». Rien ne le
+ * faisait : la checklist vient de la seule règle figée à l'ouverture du
+ * dossier (INV-3), et `Profile` n'est lu que par cet écran, la
+ * portabilité et la suppression. Le candidat remplissait sur la foi d'un
+ * effet qui n'existe pas.
+ *
+ * Le libellé dit donc ce qui est vrai : combien de champs restent, qu'aucun
+ * n'est obligatoire, et d'où vient la checklist. Brancher le profil sur la
+ * checklist est une décision de produit ; le jour où elle est prise, la
+ * phrase se réécrit avec sa preuve.
  */
 export function libelleAvancementProfil(profil: Profil): string {
   const restants = champsRestants(profil);
   if (restants === 0) {
-    return "Profil complet. Ta checklist tient compte de toutes ces informations.";
+    return "Profil complet. Tu peux le modifier à tout moment.";
   }
   const champs = restants > 1 ? `${restants} champs` : "1 champ";
-  return `Il manque ${champs}. Chaque champ rempli affine ta checklist.`;
+  return `Il manque ${champs}. Aucun n'est obligatoire : ta checklist vient de la procédure choisie.`;
 }
 
 /* ------------------------------------------------------------------ *
@@ -134,9 +147,8 @@ export function libelleAvancementProfil(profil: Profil): string {
  * ce profil, qui n'avait aucun champ téléphone : l'API l'acceptait
  * (RG-02.3), l'écran ne le proposait pas.
  *
- * Il n'entre pas dans le décompte des champs : il n'affine pas la
- * checklist, et le compter ferait mentir « Chaque champ rempli affine ta
- * checklist ».
+ * Il n'entre pas dans le décompte des champs : il sert au paiement, pas
+ * au parcours.
  */
 export const CHAMP_TELEPHONE = {
   libelle: "Numéro Mobile Money",
@@ -163,7 +175,7 @@ export const TELEPHONE_INTERNATIONAL = /^\+[1-9]\d{7,14}$/u;
  * ------------------------------------------------------------------ */
 
 /**
- * C-02 (`/profil`) porte ce qui affine la checklist ; « Mon compte » porte
+ * C-02 (`/profil`) porte le parcours du candidat ; « Mon compte » porte
  * qui est la personne : prénom, nom, nom affiché, téléphone, date de
  * naissance, pays de résidence, langue et fuseau. Les deux écrans écrivent
  * les mêmes colonnes `firstName`, `lastName` et `phone` : il n'y a qu'une

@@ -103,7 +103,8 @@ describe("C-02 — Profil", () => {
       target: { value: "B2" },
     });
     expect(
-      screen.getByText("Profil complet. Ta checklist tient compte de toutes ces informations."),
+      // R-6, S.239 : la phrase promettait un effet sur la checklist qui n'existe pas.
+      screen.getByText("Profil complet. Tu peux le modifier à tout moment."),
     ).toBeDefined();
   });
 
@@ -129,7 +130,7 @@ describe("C-02 — Profil", () => {
   /**
    * Le numéro Mobile Money — 03/10/2026. « Renseigner mon numéro », sur le
    * récapitulatif de paiement, menait ici, et rien ne permettait de le
-   * saisir. Il est hors du décompte : il n'affine pas la checklist.
+   * saisir. Il est hors du décompte : il sert au paiement, pas au parcours.
    */
   it("propose le numéro Mobile Money, l'envoie au format attendu, sans le compter", async () => {
     const corps: unknown[] = [];

@@ -14221,6 +14221,211 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.242 — R-8 : B-08 publie ce que l'écran montre
+
+**Date** : 22/12/2026. **Demande** : le responsable (« Corriger R-8 »).
+**Base** : S.241, lot empilé sur la PR #379. **Rattachement** : écran
+B-08 (guides et articles), INV-2 et INV-8 pour ce que le texte publié
+porte.
+
+**Défaut reproduit.** `POST /api/admin/contenus/[id]` (action `publier`)
+relit le document en base. L'écran n'envoyait que le motif : une
+correction saisie et non enregistrée restait hors ligne, et B-08
+affichait « Publié — /guides/… » sous un texte que le public ne lisait
+pas. Le contrôle du vocabulaire, lui, se faisait à l'écran sur la saisie :
+l'opérateur voyait un texte accepté et en publiait un autre.
+
+**Correction.** « Publier » et « Republier » enregistrent d'abord
+(`ecrire`, le `PUT` de « Enregistrer »), puis publient. Un enregistrement
+refusé arrête tout : rien n'est publié, le refus est affiché, le motif
+reste saisi. « Retirer » et « Restaurer » ne portent pas sur la saisie
+et n'écrivent rien. Même règle que B-02 depuis C-10. L'avertissement du
+document au corps illisible dit désormais « Enregistrer ou publier ».
+
+**Preuves.** `tests/publication-enregistre-d-abord.test.tsx` (trois
+tests), deux rouges avant : une seule requête partait, la publication.
+
+**États.** Chargement : le bouton reste en chargement sur les deux
+requêtes. Erreur : refus de l'enregistrement ou de la publication dit par
+`BlocEchec`, sans « Publié ».
+
+**Restes.** Si l'enregistrement passe et que la publication est refusée,
+la saisie est en base comme brouillon : c'est l'effet de « Enregistrer »,
+et l'écran affiche le refus. Deux requêtes, pas une transaction.
+
+## S.241 — audit : `mysql2` mis à jour
+
+**Date** : 22/12/2026. **Demande** : le responsable (« Corriger l'audit »),
+après l'échec de la porte de #379 à la seule étape « Audit des
+dépendances ». **Base** : S.240, lot empilé sur la PR #379.
+
+**Constat.** Avis GHSA-f763-mv98-7rv9 (élevée), publié le 21/12 :
+`mysql2` ≤ 3.24.6, injection SQL sous le mode serveur
+`NO_BACKSLASH_ESCAPES`. Le paquet vient de l'outil `prisma` 7.10.1, qui
+l'épingle en 3.24.4 ; la surcharge du dépôt (`^3.24.5`) l'installait en
+3.24.5. ImmiPro n'ouvre aucune connexion MySQL (PostgreSQL seul) : le code
+vulnérable n'est pas atteint, mais la porte refuse toute élevée sans motif,
+sur toute branche, `main` comprise.
+
+**Correction.** La surcharge imbriquée sous `prisma` passe à `^3.25.0`,
+première version stable corrigée ; les verrous résolvent 3.27.0. Même
+correction dans `docker/prisma-cli`. Le verrou perd `named-placeholders`
+(plus requis par `mysql2`) et relève une dépendance transitive de
+`mysql2`. Aucune exception ajoutée : D-35 reste seule.
+
+**Preuves.** `check:audit` vert (une acceptée, dix modérées ou moindres) ;
+`prisma generate`, `prisma validate`, `smoke:migrations`, `check` et
+`build` rejoués.
+
+**Restes.** Retirer la surcharge quand `prisma` n'épingle plus une
+`mysql2` vulnérable. L'image de production n'est pas reconstruite ici.
+
+## S.240 — R-7 : la suite traverse l'inscription, le simulateur alimente le profil
+
+**Date** : 21/12/2026. **Demande** : le responsable (« Corriger R-7 »).
+**Base** : S.239, lot empilé sur la PR #379 (encore ouverte).
+**Rattachement** : WF-02 (déclencheur « ouvrir un dossier », étape 3),
+RG-01.1, écrans A-01, A-02, A-03, P-03, P-04.
+
+**Défaut reproduit.** Deux pertes sur le même chemin.
+
+1. *La suite.* « Ouvrir un dossier » menait un visiteur à `/inscription`
+   nu (`lienOuvrirUnDossier`), l'inscription à `/verification` nu, la
+   vérification au tableau de bord : la destination choisie sur P-03 ou
+   P-04 était perdue. Même perte depuis les tarifs, qui posaient pourtant
+   `?suite=` : l'inscription ne la lisait que pour une personne déjà
+   connectée. Les liens croisés « Se connecter » / « S'inscrire » la
+   perdaient aussi.
+2. *Le simulateur.* A-01 affichait « Tes réponses du simulateur sont
+   conservées et rattachées à ce compte ». Aucun code ne les envoyait :
+   `POST /api/comptes` ne les acceptait pas, rien n'appelait le profil.
+   WF-02 étape 3 (« le candidat ne resaisit rien ») n'était pas tenue.
+
+**Correction.**
+
+- `avecSuite(ecran, suite)` (domaine, `comptes/suite`) : un seul
+  constructeur pour connexion, inscription et vérification ; une suite
+  refusée par `suiteInterne` n'est pas portée. `versLaVerification` le lit.
+- `lienOuvrirUnDossier` : le visiteur va à l'inscription avec l'ouverture
+  (et sa destination) pour suite.
+- A-01 reçoit la suite de sa page, la porte à la vérification et au lien
+  « Se connecter » ; la connexion la porte à « S'inscrire »
+  (`useSuiteDeLAdresse`, sans sortir l'écran du rendu statique).
+- `domain/simulateur/reprise.ts` : `repriseDuSimulateur` ne retient que
+  l'objectif, le diplôme et le niveau d'anglais, et seulement des réponses
+  que le simulateur propose. `POST /api/comptes` accepte `simulation` ;
+  `inscrire` crée le profil **dans l'écriture du compte**. Sans réponse à
+  reprendre, aucun profil vide. Une adresse déjà inscrite ne reçoit rien.
+- La phrase d'A-01 (`annonceDeReprise`) nomme ce qui est repris et ne
+  s'affiche pas quand il n'y a rien.
+
+**Décisions prises dans le lot, à confirmer ou rouvrir.**
+
+- Budget, date de départ et accompagnement **ne sont pas repris** : le
+  budget est une tranche là où la colonne attend un montant, les deux
+  autres n'ont pas de colonne. Les reprendre demande une décision de
+  schéma et de rétention (INV-5).
+- Une réponse inconnue du simulateur est écartée sans refuser
+  l'inscription.
+
+**Preuves.** `tests/inscription-suite-et-reprise.test.tsx` (13 tests),
+rouge avant. Trois tests anciens réécrits : deux attendaient `/inscription`
+nu (le défaut), un lisait la source du constructeur et vérifie désormais
+son résultat. Le garde des lecteurs de `Profile` (S.239) exclut la seule
+écriture `profile: { create }`.
+
+**États.** Vide : pas de réponse, pas de phrase, pas de profil. Chargement :
+rien n'est annoncé avant la lecture de la session. Erreur : la reprise ne
+peut plus échouer seule, elle tient dans la création.
+
+**Restes.** Le profil reste sans effet sur la checklist (S.239). Les
+liens « S'inscrire » de l'en-tête et du menu public n'ont pas de suite, à
+raison. La reprise n'a pas de fumée sur base réelle.
+
+## S.239 — R-6 : le profil ne promet rien sur la checklist
+
+21/12/2026, lot demandé par le responsable (« Corriger R-6 »), empilé sur
+S.238 (#379). Rattachement : C-02, WF-02 ; INV-3.
+
+**Le défaut.** C-02 annonçait trois fois un effet du profil sur la
+checklist : « Profil complet. Ta checklist tient compte de toutes ces
+informations. », « Chaque champ rempli affine ta checklist. » et « Ton
+parcours sert à adapter ta checklist ». La checklist vient de la seule
+règle figée à l'ouverture (INV-3) ; `Profile` n'est lu que par l'écran du
+profil, la portabilité et la suppression.
+
+**Reproduit rouge** : `tests/profil-sans-promesse-de-checklist.test.tsx`,
+trois tests sur quatre en échec avant.
+
+**Corrigé.** Issue retenue : retirer la promesse. Brancher le profil sur
+la checklist est une décision de produit (quelles règles liraient le
+diplôme ou la langue), pas une correction.
+
+- `libelleAvancementProfil` : « Profil complet. Tu peux le modifier à tout
+  moment. » ; « Il manque N champs. Aucun n'est obligatoire : ta checklist
+  vient de la procédure choisie. »
+- Pied de C-02 : « Ton parcours reste dans ton compte : ImmiPro ne le
+  transmet jamais à une administration chargée des visas, et ta checklist
+  ne dépend que de la procédure choisie. »
+- Deux tests existants attendaient les phrases fautives
+  (`tests/dossiers.test.ts`, `tests/ui/p0-dossier1.test.tsx`) : attentes
+  corrigées, le défaut étant le texte lui-même.
+- Garde : seuls trois fichiers de `src/server` lisent `Profile`. Le jour
+  où le profil est branché, ce test rougit et la phrase se réécrit avec
+  sa preuve.
+
+**Écarts restants.** Le profil reste sans usage au-delà de l'affichage,
+de la portabilité et de la suppression : à décider par le responsable
+(le brancher, ou le réduire). Non éprouvé en navigateur.
+
+**À ne pas refaire.** Ne pas annoncer un effet du profil sur la
+checklist tant que rien ne le lit.
+
+## S.238 — R-5 : le refus d'adresse non vérifiée mène à la vérification
+
+21/12/2026, lot demandé par le responsable (« Corriger R-5 »). Base
+`2fee841` (#378 fusionnée). Rattachement : WF-02 (A-03, vérification de
+l'adresse) ; DOC-12 §16, règles 1 et 4 ; règle « un message d'échec est
+toujours actionnable ».
+
+**Le défaut.** Treize routes exigent une adresse vérifiée
+(`candidat_verifie` : ouverture de dossier, dépôt, paiement, reçu,
+rendez-vous, clôture…). Le composeur leur opposait « Ton adresse email
+n'est pas encore confirmée. Le code t'a été envoyé à l'inscription. »
+sous le titre et l'action d'`etat_incompatible` (« Revenir au dossier »).
+Aucun lien vers la vérification, aucun moyen de redemander un code égaré
+ou périmé : le candidat devait connaître l'adresse de l'écran.
+
+**Reproduit rouge** : `tests/refus-adresse-non-verifiee.test.tsx`, cinq
+tests sur sept en échec avant.
+
+**Corrigé.**
+
+- `domain/echecs/catalogue.ts` : un échec peut porter un `lien`
+  (`LienDEchec` : adresse, libellé, retour à l'écran courant).
+  `ADRESSE_NON_VERIFIEE` dit le fait, que le code se redemande, et mène
+  à `/verification` ; l'action devient « Vérifier mon adresse ».
+- `EchecHttp` accepte `action` et `lien` ; `pourCandidat` et
+  `pourOperateur` les transmettent. Le composeur oppose cette constante.
+- `BlocEchec` rend le lien (`LienDeLEchec`) pour tous les écrans à la
+  fois, avec `?suite=` vers l'écran courant quand il est interne :
+  l'écran de vérification y ramène, comme après la connexion.
+- `versLaVerification` (domaine, `suite.ts`) : un seul constructeur,
+  repris par `destinationApresConnexion`.
+
+**Preuves.** Sept tests (contrat, composeur, suite, rendu du bloc).
+Aucun parcours navigateur ajouté : aucun parcours existant ne garde un
+candidat non vérifié jusqu'à une route protégée ; non éprouvé en
+navigateur.
+
+**Écarts restants.** Pas de bandeau permanent pour un compte non
+vérifié : le lien n'apparaît qu'au refus. Les écrans qui rendent un
+échec sans `BlocEchec` (connexion, second facteur, échec de paiement,
+aperçu de pièce) n'appellent aucune route `candidat_verifie`.
+
+**À ne pas refaire.** Ne pas écrire l'adresse de la vérification dans un
+écran ; ne pas opposer ce refus sans son lien.
+
 ## S.237 — R-4 : l'ouverture de dossier ne choisit pas la destination
 
 21/12/2026, lot demandé par le responsable (« Corriger R-4 »). Base

@@ -120,7 +120,8 @@ describe("profil — C-02, arbitrage C-09 appliqué", () => {
     const vide = {};
     expect(champsRestants(vide)).toBe(CHAMPS_PROFIL.length);
     expect(libelleAvancementProfil(vide)).toBe(
-      `Il manque ${CHAMPS_PROFIL.length} champs. Chaque champ rempli affine ta checklist.`,
+      // R-6, S.239 : « Chaque champ rempli affine ta checklist » était faux.
+      `Il manque ${CHAMPS_PROFIL.length} champs. Aucun n'est obligatoire : ta checklist vient de la procédure choisie.`,
     );
   });
 

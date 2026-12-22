@@ -109,7 +109,35 @@ export interface Echec {
   /** Règle 4 : ce qu'il y a à faire maintenant. L'écran en fait un bouton. */
   action: string;
   ton: Ton;
+  /** Où mène l'action, quand elle mène à un autre écran (R-5, S.238). */
+  lien?: LienDEchec;
 }
+
+/**
+ * Le lien d'un échec. Le serveur le propose, `BlocEchec` le rend : aucun
+ * écran n'a à connaître l'adresse où un refus se résout.
+ */
+export interface LienDEchec {
+  href: string;
+  libelle: string;
+  /** Vrai quand l'écran visé doit ramener à celui d'où l'on vient. */
+  suite?: boolean;
+}
+
+/**
+ * Refus opposé par les routes qui exigent une adresse vérifiée (R-5).
+ *
+ * Le refus disait « Le code t'a été envoyé à l'inscription » sous l'action
+ * « Revenir au dossier » : aucun chemin vers la vérification, aucun moyen
+ * de redemander un code égaré ou périmé. Il nomme maintenant l'écran qui
+ * fait les deux, et y mène.
+ */
+export const ADRESSE_NON_VERIFIEE = {
+  corps:
+    "Ton adresse email n'est pas encore confirmée. Saisis le code reçu à l'inscription, ou fais-en redemander un depuis l'écran de vérification.",
+  action: "Vérifier mon adresse",
+  lien: { href: "/verification", libelle: "Vérifier mon adresse", suite: true },
+} as const satisfies Pick<Echec, "corps" | "action" | "lien">;
 
 /**
  * Catalogue. Un échec absent d'ici ne peut pas être renvoyé : c'est ce qui
@@ -460,4 +488,5 @@ export interface EchecCandidat {
   action: string;
   ton: Ton;
   champs?: Record<string, string>;
+  lien?: LienDEchec;
 }

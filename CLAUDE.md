@@ -77,6 +77,74 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.242 — R-8 : B-08 publie ce que l'écran montre — 22/12/2026
+
+Lot demandé par le responsable (« Corriger R-8 »), empilé sur S.241
+(#379). La publication d'un guide ou d'un article relit le document en
+base ; l'écran n'envoyait que le motif, et une correction non enregistrée
+s'affichait « Publié » sans être en ligne. « Publier » et « Republier »
+enregistrent d'abord (`ecrire`), comme B-02 depuis C-10 ; un
+enregistrement refusé ne publie rien et garde le motif. Retirer et
+restaurer n'écrivent pas la saisie. Ne pas publier depuis B-08 sans
+enregistrer. Deux requêtes, pas une transaction : une publication refusée
+laisse la saisie enregistrée en brouillon. Rouge avant (deux tests). Lire
+le registre, entrée S.242.
+
+### S.241 — audit : `mysql2` mis à jour — 22/12/2026
+
+Lot demandé par le responsable (« Corriger l'audit »), empilé sur S.240
+(#379), qui échouait au seul `check:audit`. `mysql2` ≤ 3.24.6 (élevée,
+GHSA-f763-mv98-7rv9, publié le 21/12), épinglé en 3.24.4 par `prisma`,
+passe à 3.27.0 par la surcharge imbriquée sous `prisma` (`^3.25.0`). Même
+correction dans `docker/prisma-cli`. ImmiPro n'ouvre aucune connexion
+MySQL ; aucune exception ajoutée, D-35 reste seule. Éprouvé par `prisma
+generate`, `validate`, `smoke:migrations`, `check`, `build`. Retirer la
+surcharge quand `prisma` n'épingle plus une `mysql2` vulnérable. Lire le
+registre, entrée S.241.
+
+### S.240 — R-7 : la suite traverse l'inscription, le simulateur alimente le profil — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-7 »), empilé sur S.239
+(#379). « Ouvrir un dossier » menait un visiteur à `/inscription` nu, puis
+à `/verification` nu, puis au tableau de bord : destination perdue. Et
+A-01 disait les réponses du simulateur « conservées » sans rien envoyer
+(WF-02 étape 3). `avecSuite` (domaine) porte la suite entre connexion,
+inscription et vérification ; `lienOuvrirUnDossier` donne l'ouverture pour
+suite au visiteur. `repriseDuSimulateur` retient objectif, diplôme et
+anglais, réponses proposées seulement ; `inscrire` crée le profil dans
+l'écriture du compte ; `annonceDeReprise` ne nomme que ce qui est repris.
+Budget, départ et accompagnement ne sont pas repris : décision de schéma.
+Ne pas écrire `/inscription` ou `/verification` sans `avecSuite` sur un
+chemin qui porte une suite, ne pas annoncer une reprise qui n'a pas lieu.
+Rouge avant (13 tests). Lire le registre, entrée S.240.
+
+### S.239 — R-6 : le profil ne promet rien sur la checklist — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-6 »), empilé sur S.238
+(#379). C-02 disait « Ta checklist tient compte de toutes ces
+informations », « Chaque champ rempli affine ta checklist » et « Ton
+parcours sert à adapter ta checklist » ; la checklist vient de la seule
+règle figée (INV-3) et `Profile` n'est lu que par le profil, la
+portabilité et la suppression. Les trois phrases sont retirées : C-02 dit
+qu'aucun champ n'est obligatoire et que la checklist vient de la
+procédure choisie. Un test garde la liste des lecteurs de `Profile` : ne
+pas annoncer un effet du profil tant que rien ne le lit. Brancher le
+profil reste une décision de produit. Rouge avant (trois tests). Lire le
+registre, entrée S.239.
+
+### S.238 — R-5 : le refus d'adresse non vérifiée mène à la vérification — 21/12/2026
+
+Lot demandé par le responsable (« Corriger R-5 »). Base `2fee841` (#378
+fusionnée). Treize routes `candidat_verifie` opposaient « Ton adresse
+email n'est pas encore confirmée » sous l'action « Revenir au dossier »,
+sans lien ni moyen de redemander le code. Un échec peut désormais porter
+un `lien` (`LienDEchec`, catalogue du domaine) ; `ADRESSE_NON_VERIFIEE`
+mène à `/verification`, `BlocEchec` le rend pour tous les écrans, avec
+retour à l'écran courant (`suiteInterne`). Ne pas écrire l'adresse de la
+vérification dans un écran, ne pas opposer ce refus sans son lien. Rouge
+avant (cinq tests). Non éprouvé en navigateur ; pas de bandeau. Lire le
+registre, entrée S.238.
+
 ### S.237 — R-4 : l'ouverture ne choisit pas la destination — 21/12/2026
 
 Lot demandé par le responsable (« Corriger R-4 »). Base `570f791` (#377

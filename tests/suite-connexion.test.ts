@@ -98,8 +98,12 @@ describe("Les trois endroits qui suivent une suite passent par la même règle",
   });
 
   it("la connexion d'un compte non vérifié garde la suite jusqu'à la vérification", () => {
-    const connexion = readFileSync("src/domain/comptes/suite.ts", "utf8");
-    expect(connexion).toContain("`/verification?suite=${encodeURIComponent(retour)}`");
+    // S.240 : l'attente lisait la source ; le constructeur est désormais
+    // partagé (`avecSuite`), et c'est le résultat qui est vérifié.
+    expect(destinationApresConnexion("/dossiers/nouveau?destination=suisse", false)).toBe(
+      "/verification?suite=%2Fdossiers%2Fnouveau%3Fdestination%3Dsuisse",
+    );
+    expect(destinationApresConnexion("https://exemple.test/", false)).toBe("/verification");
   });
 });
 

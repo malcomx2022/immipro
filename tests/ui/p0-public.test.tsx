@@ -323,12 +323,17 @@ describe("P-03 — Résultats", () => {
       expect(lien).toHaveAttribute("href", "/dossiers/nouveau?destination=pays-bas-etudes");
     });
 
-    it("un visiteur va à l'inscription, comme avant", async () => {
+    // R-7 (S.240) : ce test attendait `/inscription` nu, où la destination
+    // en tête était perdue. L'ouverture de dossier est portée en suite.
+    it("un visiteur va à l'inscription, l'ouverture de la destination en tête pour suite", async () => {
       repondre(UNE_RETENUE);
       window.sessionStorage.setItem("immipro.simulation", JSON.stringify({ objectif: "Étudier" }));
       render(<Resultats />);
       const lien = await screen.findByRole("link", { name: "Ouvrir un dossier" });
-      expect(lien).toHaveAttribute("href", "/inscription");
+      expect(lien).toHaveAttribute(
+        "href",
+        "/inscription?suite=%2Fdossiers%2Fnouveau%3Fdestination%3Dpays-bas-etudes",
+      );
     });
   });
 });

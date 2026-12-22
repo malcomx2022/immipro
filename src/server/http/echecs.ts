@@ -12,6 +12,7 @@ import {
   type CodeEchec,
   type Echec,
   type EchecCandidat,
+  type LienDEchec,
 } from "@/domain/echecs/catalogue";
 
 export { ECHECS, type CodeEchec, type Echec, type EchecCandidat, type Ton } from "@/domain/echecs/catalogue";
@@ -40,12 +41,25 @@ export class EchecHttp extends Error {
 
   constructor(
     code: CodeEchec,
-    options: { diagnostic?: Diagnostic; champs?: Record<string, string>; corps?: string } = {},
+    options: {
+      diagnostic?: Diagnostic;
+      champs?: Record<string, string>;
+      corps?: string;
+      /** L'action et son lien, quand ce refus se résout sur un autre écran. */
+      action?: string;
+      lien?: LienDEchec;
+    } = {},
   ) {
     const modele = ECHECS[code];
     super(`${code}: ${modele.titre}`);
     this.name = "EchecHttp";
-    this.echec = { code, ...modele, ...(options.corps ? { corps: options.corps } : {}) };
+    this.echec = {
+      code,
+      ...modele,
+      ...(options.corps ? { corps: options.corps } : {}),
+      ...(options.action ? { action: options.action } : {}),
+      ...(options.lien ? { lien: options.lien } : {}),
+    };
     this.diagnostic = options.diagnostic;
     this.champs = options.champs;
   }
@@ -57,7 +71,7 @@ export const echec = (
 ): EchecHttp => new EchecHttp(code, options);
 
 export function pourCandidat(e: EchecHttp): EchecCandidat {
-  const { titre, corps, conserve, action, ton } = e.echec;
+  const { titre, corps, conserve, action, ton, lien } = e.echec;
   return {
     titre,
     corps,
@@ -65,6 +79,7 @@ export function pourCandidat(e: EchecHttp): EchecCandidat {
     action,
     ton,
     ...(e.champs ? { champs: e.champs } : {}),
+    ...(lien ? { lien } : {}),
   };
 }
 

@@ -62,6 +62,28 @@ export const ACCUEIL_CANDIDAT = "/tableau-de-bord";
  * lien : l'équipe tapait l'adresse à la main. Un candidat, ou un rôle
  * inconnu, arrive sur le tableau de bord, comme avant.
  */
+/**
+ * L'écran de vérification, avec le retour à la page d'où l'on vient quand
+ * elle est interne. Un seul constructeur pour la connexion et pour le lien
+ * d'un refus (R-5) : les deux doivent ramener au même endroit.
+ */
+export function versLaVerification(suite: string | null | undefined): string {
+  return avecSuite("/verification", suite);
+}
+
+/**
+ * Un écran du compte, avec la suite à suivre quand elle est interne — R-7.
+ *
+ * Connexion, inscription et vérification se renvoient l'une à l'autre : la
+ * suite doit survivre à chaque passage, sinon le candidat qui venait
+ * d'ouvrir un dossier arrive sur un tableau de bord vide et cherche. Une
+ * suite refusée par `suiteInterne` n'est pas portée du tout.
+ */
+export function avecSuite(ecran: string, suite: string | null | undefined): string {
+  const retour = suiteInterne(suite);
+  return retour ? `${ecran}?suite=${encodeURIComponent(retour)}` : ecran;
+}
+
 export function destinationApresConnexion(
   suite: string | null | undefined,
   emailVerifie: boolean,
@@ -69,7 +91,7 @@ export function destinationApresConnexion(
 ): string {
   const retour = suiteInterne(suite);
   if (!emailVerifie) {
-    return retour ? `/verification?suite=${encodeURIComponent(retour)}` : "/verification";
+    return versLaVerification(retour);
   }
   if (retour) return retour;
   return role && estRole(role) && estInterne(role) ? ACCUEIL_INTERNE : ACCUEIL_CANDIDAT;

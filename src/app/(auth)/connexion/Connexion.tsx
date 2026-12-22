@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { appeler } from "@/lib/api";
-import { destinationApresConnexion } from "@/domain/comptes/suite";
+import { avecSuite, destinationApresConnexion } from "@/domain/comptes/suite";
+import { useSuiteDeLAdresse } from "@/lib/suite-adresse";
 import { TITRE_CONNEXION_A_RECOMMENCER } from "@/domain/comptes/deux-facteurs";
 import { SecondFacteurDeConnexion } from "./SecondFacteurDeConnexion";
 
@@ -39,6 +40,9 @@ import { SecondFacteurDeConnexion } from "./SecondFacteurDeConnexion";
  */
 export function Connexion() {
   const router = useRouter();
+  // R-7 : « S'inscrire » garde la suite — qui n'a pas de compte venait
+  // souvent d'une page protégée, et y revient une fois inscrit.
+  const suiteDeLAdresse = useSuiteDeLAdresse();
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [rester, setRester] = useState(false);
@@ -208,7 +212,7 @@ export function Connexion() {
         </Button>
         <p className="text-center text-14 text-ink-700">
           Pas encore de compte&nbsp;?{" "}
-          <Link href="/inscription" className="text-accent-600 underline">
+          <Link href={avecSuite("/inscription", suiteDeLAdresse)} className="text-accent-600 underline">
             S&apos;inscrire
           </Link>
         </p>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Ton } from "@/domain/echecs/catalogue";
 import type { EchecRecu } from "@/lib/api";
+import { LienDeLEchec } from "./LienDeLEchec";
 
 /**
  * Affichage d'un échec — DOC-12 §16.
@@ -71,7 +72,16 @@ export function BlocEchec({ echec, children, annonce = true, className }: BlocEc
           ))}
         </ul>
       ) : null}
-      {children ? <div className="flex flex-wrap items-center gap-3 pt-1">{children}</div> : null}
+      {/*
+        R-5 : quand le refus se résout sur un autre écran, le serveur en
+        donne le lien et il se rend ici, pour tous les écrans à la fois.
+      */}
+      {children || echec.lien ? (
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          {echec.lien ? <LienDeLEchec lien={echec.lien} /> : null}
+          {children}
+        </div>
+      ) : null}
       {/*
         Le diagnostic, quand il y en a un — donc sur un écran du back-office
         et nulle part ailleurs (règle 3). Le serveur le calculait et

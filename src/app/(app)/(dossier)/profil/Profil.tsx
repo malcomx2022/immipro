@@ -152,7 +152,7 @@ export function Profil({
       ))}
 
       {/* Le numéro auquel renvoie le récapitulatif de paiement. Hors du
-          décompte : il n'affine pas la checklist. */}
+          décompte : il sert au paiement, pas au parcours. */}
       <section className="flex flex-col gap-4">
         <h2 className="text-19 font-semibold text-ink-900">Paiement Mobile Money</h2>
         <Input
@@ -174,7 +174,7 @@ export function Profil({
       </section>
 
       {/* L'identité portée sur chaque facture — avis comptable M.C. Hors
-          du décompte : elle n'affine pas la checklist. */}
+          du décompte : elle sert aux factures, pas au parcours. */}
       <section className="flex flex-col gap-4">
         <h2 id="facturation" tabIndex={-1} className="text-19 font-semibold text-ink-900 outline-none">
           Facturation
@@ -210,8 +210,9 @@ export function Profil({
       </section>
 
       <p className="text-pretty text-13 text-ink-500">
-        Ton parcours sert à adapter ta checklist, et ImmiPro ne le transmet
-        jamais à une administration chargée des visas. Le numéro sert au
+        Ton parcours reste dans ton compte : ImmiPro ne le transmet jamais
+        à une administration chargée des visas, et ta checklist ne dépend
+        que de la procédure choisie. Le numéro sert au
         paiement ; le nom et l&apos;adresse de facturation figurent sur tes
         factures, conservées dix ans comme toute pièce comptable.
       </p>

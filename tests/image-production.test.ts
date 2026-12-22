@@ -83,9 +83,11 @@ describe("Prisma 7 dans l'image — M19 étape 6, S.169", () => {
     expect(lire("prisma/schema.prisma")).not.toMatch(/^\s*url\s*=/mu);
   });
 
-  it("le mysql2 de la CLI est forcé au-delà de l'avis GHSA-3f6p-5ww8-9rcr, ici et dans l'image", () => {
+  // S.241 : `^3.24.5` couvrait GHSA-3f6p-5ww8-9rcr ; GHSA-f763-mv98-7rv9
+  // (21/12/2026) touche jusqu'à 3.24.6, la première stable corrigée est 3.25.0.
+  it("le mysql2 de la CLI est forcé au-delà des avis GHSA-3f6p-5ww8-9rcr et GHSA-f763-mv98-7rv9, ici et dans l'image", () => {
     for (const fichier of ["package.json", "docker/prisma-cli/package.json"]) {
-      expect(JSON.parse(lire(fichier)).overrides?.prisma?.mysql2, fichier).toBe("^3.24.5");
+      expect(JSON.parse(lire(fichier)).overrides?.prisma?.mysql2, fichier).toBe("^3.25.0");
     }
   });
 
