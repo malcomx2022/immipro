@@ -77,6 +77,19 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.242 — R-8 : B-08 publie ce que l'écran montre — 22/12/2026
+
+Lot demandé par le responsable (« Corriger R-8 »), empilé sur S.241
+(#379). La publication d'un guide ou d'un article relit le document en
+base ; l'écran n'envoyait que le motif, et une correction non enregistrée
+s'affichait « Publié » sans être en ligne. « Publier » et « Republier »
+enregistrent d'abord (`ecrire`), comme B-02 depuis C-10 ; un
+enregistrement refusé ne publie rien et garde le motif. Retirer et
+restaurer n'écrivent pas la saisie. Ne pas publier depuis B-08 sans
+enregistrer. Deux requêtes, pas une transaction : une publication refusée
+laisse la saisie enregistrée en brouillon. Rouge avant (deux tests). Lire
+le registre, entrée S.242.
+
 ### S.241 — audit : `mysql2` mis à jour — 22/12/2026
 
 Lot demandé par le responsable (« Corriger l'audit »), empilé sur S.240

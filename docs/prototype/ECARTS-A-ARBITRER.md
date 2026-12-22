@@ -14221,6 +14221,38 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.242 — R-8 : B-08 publie ce que l'écran montre
+
+**Date** : 22/12/2026. **Demande** : le responsable (« Corriger R-8 »).
+**Base** : S.241, lot empilé sur la PR #379. **Rattachement** : écran
+B-08 (guides et articles), INV-2 et INV-8 pour ce que le texte publié
+porte.
+
+**Défaut reproduit.** `POST /api/admin/contenus/[id]` (action `publier`)
+relit le document en base. L'écran n'envoyait que le motif : une
+correction saisie et non enregistrée restait hors ligne, et B-08
+affichait « Publié — /guides/… » sous un texte que le public ne lisait
+pas. Le contrôle du vocabulaire, lui, se faisait à l'écran sur la saisie :
+l'opérateur voyait un texte accepté et en publiait un autre.
+
+**Correction.** « Publier » et « Republier » enregistrent d'abord
+(`ecrire`, le `PUT` de « Enregistrer »), puis publient. Un enregistrement
+refusé arrête tout : rien n'est publié, le refus est affiché, le motif
+reste saisi. « Retirer » et « Restaurer » ne portent pas sur la saisie
+et n'écrivent rien. Même règle que B-02 depuis C-10. L'avertissement du
+document au corps illisible dit désormais « Enregistrer ou publier ».
+
+**Preuves.** `tests/publication-enregistre-d-abord.test.tsx` (trois
+tests), deux rouges avant : une seule requête partait, la publication.
+
+**États.** Chargement : le bouton reste en chargement sur les deux
+requêtes. Erreur : refus de l'enregistrement ou de la publication dit par
+`BlocEchec`, sans « Publié ».
+
+**Restes.** Si l'enregistrement passe et que la publication est refusée,
+la saisie est en base comme brouillon : c'est l'effet de « Enregistrer »,
+et l'écran affiche le refus. Deux requêtes, pas une transaction.
+
 ## S.241 — audit : `mysql2` mis à jour
 
 **Date** : 22/12/2026. **Demande** : le responsable (« Corriger l'audit »),

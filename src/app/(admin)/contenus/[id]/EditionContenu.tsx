@@ -134,10 +134,8 @@ export function EditionContenu({ document }: { document: DocumentEnEdition }) {
   const majBloc = (i: number, bloc: Bloc) =>
     setBlocs((liste) => liste.map((b, j) => (j === i ? bloc : b)));
 
-  async function enregistrer() {
-    setEnvoi(true);
-    setEchec(null);
-    setFait(null);
+  /** Écrit en base ce que l'écran montre. Rend l'échec, ou `null`. */
+  async function ecrire(): Promise<EchecCandidat | null> {
     const resultat = await appeler<{ enregistre: boolean }>(
       `/api/admin/contenus/${document.id}`,
       {
@@ -152,9 +150,17 @@ export function EditionContenu({ document }: { document: DocumentEnEdition }) {
         },
       },
     );
+    return resultat.ok ? null : resultat.echec;
+  }
+
+  async function enregistrer() {
+    setEnvoi(true);
+    setEchec(null);
+    setFait(null);
+    const refusDEcriture = await ecrire();
     setEnvoi(false);
-    if (!resultat.ok) {
-      setEchec(resultat.echec);
+    if (refusDEcriture) {
+      setEchec(refusDEcriture);
       return;
     }
     setFait("Enregistré.");
@@ -165,6 +171,24 @@ export function EditionContenu({ document }: { document: DocumentEnEdition }) {
     setEnvoi(true);
     setEchec(null);
     setFait(null);
+    /*
+      Publier enregistre d'abord — R-8, revue du 21/12/2026.
+
+      La route de publication relit le document en base. Une correction
+      saisie et non enregistrée n'y était pas : l'écran disait « Publié »
+      sous un texte qui n'était pas en ligne. Même règle que B-02 (C-10).
+      Un enregistrement refusé arrête tout : rien n'est publié, le motif
+      reste saisi. Retirer et restaurer ne portent pas sur la saisie en
+      cours et n'écrivent donc rien.
+    */
+    if (action === "publier") {
+      const refusDEcriture = await ecrire();
+      if (refusDEcriture) {
+        setEnvoi(false);
+        setEchec(refusDEcriture);
+        return;
+      }
+    }
     const resultat = await appeler<{ etat: string; restauree?: number }>(
       `/api/admin/contenus/${document.id}`,
       { corps: { action, motif, ...(version ? { version } : {}) } },
@@ -241,7 +265,8 @@ export function EditionContenu({ document }: { document: DocumentEnEdition }) {
               Sa page publique répond « introuvable » et la rubrique ne le
               montre plus. Les blocs ci-dessous sont vides : ce ne sont pas
               ceux du document, ils attendent une nouvelle saisie.
-              Enregistrer maintenant remplacerait le texte d&apos;origine.
+              Enregistrer ou publier maintenant remplacerait le texte
+              d&apos;origine.
             </p>
             <p className="text-pretty text-14 text-ink-700">
               Pour le retrouver, restaure une publication depuis
