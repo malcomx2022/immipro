@@ -235,11 +235,41 @@ const enRetirant = (date: Date, jours: number): Date =>
  * `ACTIF` (RG-07.4). Un dossier déjà déposé ne bouge plus.
  */
 export async function recalculerCompletude(applicationId: string): Promise<void> {
+  /*
+    L'écriture est conditionnée à l'état lu — R-10, revue du 21/12/2026.
+
+    Entre la lecture et l'écriture, le candidat peut déclarer son dépôt
+    (`PRET` → `SOUMIS`) ou clore son dossier. L'écriture portait sur
+    l'identifiant seul : elle reposait `PRET` ou `ACTIF` sur un dossier
+    figé, et défaisait le dépôt ou la clôture. « Un dossier déjà déposé ne
+    bouge plus » n'était vrai qu'à la lecture.
+
+    Devancé, le recalcul repart de l'état retenu : figé, il n'a plus rien à
+    écrire ; encore ouvert, il calcule sur lui. Le nombre de reprises est
+    borné : au-delà, il échoue en nommant le dossier, et la file qui
+    l'appelle rejoue la tâche, plutôt que d'écrire à l'aveugle.
+  */
+  for (let essai = 0; essai < ESSAIS_DE_RECALCUL; essai += 1) {
+    if (await recalculerSurLEtatLu(applicationId)) return;
+  }
+  throw new Error(
+    `Recalcul de la complétude devancé ${ESSAIS_DE_RECALCUL} fois de suite sur le dossier ${applicationId} : son état change sans cesse, rien n'a été écrit.`,
+  );
+}
+
+/** Reprises d'un recalcul devancé par un changement d'état concurrent. */
+const ESSAIS_DE_RECALCUL = 3;
+
+/**
+ * Une passe du recalcul. Rend `false` quand l'état a changé entre la
+ * lecture et l'écriture : rien n'a alors été écrit.
+ */
+async function recalculerSurLEtatLu(applicationId: string): Promise<boolean> {
   const dossier = await db.application.findUnique({
     where: { id: applicationId },
     include: { documents: true, visaRule: true },
   });
-  if (!dossier || FIGES.includes(dossier.status)) return;
+  if (!dossier || FIGES.includes(dossier.status)) return true;
 
   /*
     Les conditions déterministes sont évaluées par l'analyse de pièce et
@@ -308,13 +338,14 @@ export async function recalculerCompletude(applicationId: string): Promise<void>
   */
   const statutApres = passeEnPret ? "PRET" : redescend ? "ACTIF" : dossier.status;
 
-  await db.application.update({
-    where: { id: applicationId },
+  const ecrit = await db.application.updateMany({
+    where: { id: applicationId, status: dossier.status },
     data: {
       internalScore: resultat.interne.score,
       ...miseEnEtat(statutApres, dossier),
     },
   });
+  return ecrit.count === 1;
 }
 
 /**

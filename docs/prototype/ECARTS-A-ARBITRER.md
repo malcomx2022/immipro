@@ -14221,6 +14221,41 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.244 — R-10 : le recalcul de complétude n'écrit que sur l'état lu
+
+**Date** : 24/12/2026. **Demande** : le responsable (« Corriger R-10 »).
+**Base** : empilé sur S.243 (#380). **Rattachement** : WF-07, RG-07.2,
+RG-07.4, WF-10 étape 1.
+
+**Constat.** `recalculerCompletude` lit le dossier, calcule, puis écrit
+`status` sur l'identifiant seul. Entre les deux, le candidat peut déclarer
+son dépôt (`PRET` → `SOUMIS`) ou clore son dossier : le recalcul, arrivé
+après, reposait `PRET` ou `ACTIF` sur un dossier figé. « Un dossier déjà
+déposé ne bouge plus » n'était vrai qu'à la lecture. Onze appelants :
+analyse, péremption, balayage, migration, revue manuelle, dépôt de pièce.
+
+**Correction.** L'écriture porte l'état lu dans sa condition (`updateMany`,
+`where: { id, status }`). Devancé, le recalcul relit : dossier figé, il
+n'écrit rien ; état encore ouvert, il calcule sur lui. Trois passes au
+plus ; au-delà il échoue en nommant le dossier, sans rien écrire, et la
+file qui l'appelle rejoue la tâche.
+
+**Preuves.** `tests/recalcul-conditionne-a-l-etat-lu.test.ts`, cinq tests,
+quatre rouges avant. `smoke:transitions` sur PostgreSQL réel : vingt
+courses dépôt contre deux recalculs, une pièce ayant régressé. Avant :
+vingt dépôts acceptés, vingt défaits (dossier revenu `ACTIF`), deux
+exécutions. Après : vingt acceptés, aucun défait.
+
+**Règle.** Ne pas revenir à une lecture suivie d'une écriture
+inconditionnelle de l'état d'un dossier.
+
+**Restes.** La condition porte sur l'état, pas sur les pièces : deux
+recalculs croisés, dont l'un a lu les pièces avant une régression, peuvent
+encore laisser un `PRET` périmé jusqu'au recalcul suivant ; la péremption
+du jour reste opposée au dépôt (C-16). Sérialiser les recalculs d'un
+dossier demanderait un verrou de ligne, que le projet n'emploie nulle
+part : non fait ici. Aucun écran ne change ; non éprouvé en navigateur.
+
 ## S.243 — R-9 : un relevé ne change pas le rédacteur d'un brouillon
 
 **Date** : 22/12/2026. **Demande** : le responsable (« Corriger R-9 »).
