@@ -3,7 +3,7 @@ import { ETATS_ANNULABLES } from "@/domain/consultants/annulation";
 import { jeton } from "@/server/securite/secret";
 import { fermerToutesLesSessions } from "@/server/securite/session";
 import { journaliser } from "@/server/acces/journal";
-import { purgerSurDemande } from "@/server/jobs/purge";
+import { PORTE_UNE_VERSION_VIVANTE, purgerSurDemande } from "@/server/jobs/purge";
 import { adresseAnonymisee } from "@/domain/comptes/suppression";
 import {
   issueDeLAnnulation,
@@ -121,8 +121,10 @@ export async function acheverLaSuppression(
 ): Promise<BilanSuppression> {
   const bilan = await purgerSurDemande(userId, maintenant);
 
+  // Non purgé, ou daté purgé mais portant encore une version : dans les
+  // deux cas un contenu reste, et le compte garde son propriétaire (S.252).
   const restant = await db.application.count({
-    where: { userId, purgedAt: null },
+    where: { userId, OR: [{ purgedAt: null }, PORTE_UNE_VERSION_VIVANTE] },
   });
   if (restant > 0) {
     // Une pièce n'a pas pu partir. On n'anonymise pas : le compte reste

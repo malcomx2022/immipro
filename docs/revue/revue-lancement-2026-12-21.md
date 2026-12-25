@@ -128,6 +128,11 @@ traitent les autres dossiers quand l'un échoue, le nomment au bilan, et la
 tâche échoue pour être rejouée. Restent à décider : le dossier suspendu
 déjà purgé, l'en-tête public d'un candidat connecté.
 
+**Le dossier suspendu déjà purgé corrigé en S.252** (25/12) : une
+suppression de compte emporte la pièce redéposée, et le compte n'est
+anonymisé qu'ensuite. Reste à décider : l'en-tête public d'un candidat
+connecté.
+
 Zones relues **sans défaut confirmé** : gardes de rôle et second facteur
 des 38 routes d'administration ; propriété des routes candidates ;
 signature et idempotence des webhooks ; débit et rendu du quota (INV-6) ;

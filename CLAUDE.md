@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.252 — la suppression de compte emporte la pièce redéposée — 25/12/2026
+
+Lot demandé par le responsable (« Corriger le dossier suspendu déjà
+purgé »), empilé sur S.251 (#382). Un dossier suspendu purgé à douze mois
+reste `SUSPENDU`, daté purgé, et accepte un dépôt (S.78).
+`purgerSurDemande` ne visait que `purgedAt: null` : le compte était
+anonymisé par-dessus la pièce redéposée, fichier resté dans le stockage
+(RG-10.4, INV-5). La demande vise tout dossier portant une version
+vivante (`PORTE_UNE_VERSION_VIVANTE`) et lui retire sa date de purge ;
+`acheverLaSuppression` compte de même ce qui reste. Ne pas se fier à
+`purgedAt` seul pour dire qu'un dossier ne porte plus rien. Le dépôt ne
+retire pas la date : la pièce partirait la nuit suivante sans préavis.
+Rouge avant : trois vérifications de `smoke:conservation`. Comptes déjà
+anonymisés non recherchés. Reste un mineur de S.250 : l'en-tête public.
+Lire le registre, entrée S.252.
+
 ### S.251 — purge, péremption et rappels isolent leurs dossiers — 25/12/2026
 
 Lot demandé par le responsable (« Isoler les passes »), empilé sur S.250

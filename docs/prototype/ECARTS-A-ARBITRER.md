@@ -14221,6 +14221,51 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.252 — une suppression de compte emporte la pièce redéposée sur un dossier suspendu déjà purgé
+
+**25/12/2026.** Lot demandé par le responsable (« Corriger le dossier
+suspendu déjà purgé »), empilé sur S.251 (#382). Deuxième des trois
+mineurs laissés à décider en S.250 (revue du 21/12, § 4.3). RG-10.4,
+INV-5, arbitrage S.78.
+
+**Le défaut.** La purge efface des octets, pas un dossier (S.78) : un
+dossier suspendu purgé à douze mois reste `SUSPENDU`, daté purgé, et la
+pause n'empêche pas d'y redéposer. `purgerSurDemande` ne visait que les
+dossiers `purgedAt: null`, et `acheverLaSuppression` ne comptait que
+ceux-là comme « restant à purger ». Un candidat qui redéposait une pièce
+puis supprimait son compte avant que la passe des suspensions ne
+réannonce la purge voyait son compte anonymisé **par-dessus la pièce** :
+la version vivante, son fichier dans le stockage, et un dossier resté
+`SUSPENDU` — un fichier sans propriétaire, ce que RG-10.4 interdit.
+
+**La correction.** La demande vise tout dossier qui porte encore un
+contenu, qu'il se dise purgé ou non (`PORTE_UNE_VERSION_VIVANTE`), et lui
+retire sa date de purge — le geste que fait déjà la passe des suspensions
+quand elle annonce la purge suivante. La purge le reprend, l'archive
+(`etatApresPurge` sur demande), et le compte n'est anonymisé que si plus
+aucun dossier ne porte de version vivante.
+
+**Ce qui n'est pas changé, et pourquoi.** Le dépôt sur un dossier suspendu
+purgé ne retire pas la date de purge. Le faire là exposerait la pièce à la
+purge de la nuit suivante sans préavis : la date annoncée à onze mois est
+déjà passée, et c'est la passe des suspensions qui en pose une nouvelle,
+avec ses trente jours. Entre le dépôt et cette passe, le dossier se dit
+encore purgé à l'écran alors qu'il porte une pièce : écart connu, d'un
+jour au plus.
+
+**Preuves.** Rouge avant : trois vérifications de `smoke:conservation`
+(pièce vivante après la suppression, fichier resté, dossier `SUSPENDU`),
+le compte étant bien anonymisé. Après : les cinq vertes ; `npm run check`
+vert (245 fichiers, 4 648 tests) ; `smoke:conservation`, `purge`,
+`transitions` et `depot` verts.
+
+**Limites.** Les comptes déjà anonymisés dans ce cas ne sont pas
+recherchés : le cas demande douze mois de suspension, et la production n'a
+pas cet âge ; l'inventaire du stockage (S.151) classerait un tel fichier.
+Le cas où le stockage refuse la pièce redéposée repose sur le chemin
+existant (dossier laissé non purgé, compte non anonymisé), non rejoué
+séparément ici. Non éprouvé en navigateur.
+
 ## S.251 — purge, péremption et rappels ne s'arrêtent plus au premier échec
 
 **25/12/2026.** Lot demandé par le responsable (« Isoler les passes »),

@@ -395,12 +395,36 @@ export async function purgerLesPiecesEchues(
  * candidat, pas une rétention qu'on lui oppose.
  */
 export async function purgerSurDemande(userId: string, maintenant = new Date()): Promise<Bilan> {
+  /*
+    Tout dossier qui porte encore quelque chose, qu'il se dise purgé ou
+    non — revue du 21/12/2026, mineur, S.252.
+
+    La purge efface des octets, pas un dossier : un dossier suspendu purgé
+    à douze mois reste `SUSPENDU`, daté purgé, et la pause n'empêche pas
+    d'y redéposer. La demande ne visait que `purgedAt: null` : ce dossier
+    était ignoré, plus rien ne « restait à purger », et le compte était
+    anonymisé par-dessus la pièce redéposée — un fichier sans propriétaire
+    dans le stockage, ce que RG-10.4 et INV-5 interdisent.
+
+    Un dossier daté purgé qui porte une version vivante ne l'est plus : sa
+    date s'efface, comme le fait la passe des suspensions quand elle
+    annonce la purge suivante, et la purge le reprend. S'il résiste, il
+    reste non purgé, et le compte n'est pas anonymisé.
+  */
   await db.application.updateMany({
-    where: { userId, purgedAt: null },
-    data: { purgeDueAt: maintenant },
+    where: { userId, OR: [{ purgedAt: null }, PORTE_UNE_VERSION_VIVANTE] },
+    data: { purgeDueAt: maintenant, purgedAt: null },
   });
   return purgerLesPiecesEchues(maintenant, userId);
 }
+
+/**
+ * Un dossier dont une version n'est pas purgée — fichier ou texte. C'est
+ * ce que la purge doit emporter, quoi que dise la date du dossier.
+ */
+export const PORTE_UNE_VERSION_VIVANTE = {
+  documents: { some: { versions: { some: { purgedAt: null } } } },
+} as const;
 
 /**
  * Les autres durées de conservation, celles qui étaient écrites et que rien

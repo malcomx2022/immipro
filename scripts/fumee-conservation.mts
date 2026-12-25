@@ -397,6 +397,65 @@ try {
     verifier(aRedemander > 0, `les pièces purgées restent demandées (${aRedemander})`);
   }
 
+  console.log("\nS.252 — supprimer son compte emporte la pièce redéposée sur un dossier suspendu déjà purgé");
+  paysCourant = PAYS[0];
+  {
+    const { demanderLaSuppression } = await import("../src/server/acces/suppression");
+    const suspenduLe = new Date("2026-04-30T09:00:00Z");
+    const v1 = await regle(brute.rules);
+    const perdue = CONDITIONS.find((c) => c.bloquant)!;
+    const v2 = await regle({
+      ...(brute.rules as object),
+      conditions: CONDITIONS.filter((c) => c.code !== perdue.code),
+    });
+    const { user, application } = await dossierPret(v1.id, suspenduLe);
+    await propagerLaPublication(v2.id, suspenduLe);
+    await traiterLesSuspensions(decalerDeMois(suspenduLe, 11));
+    const douzeMois = new Date(decalerDeMois(suspenduLe, 12).getTime() + 1000);
+    await purgerLesPiecesEchues(douzeMois);
+    const purge = await etat(application.id);
+    if (purge.status !== "SUSPENDU" || purge.purgedAt === null) {
+      throw new Error(`fixture S.252 : ${purge.status}, purgé ${String(purge.purgedAt)}`);
+    }
+
+    // Le candidat redépose pendant la pause — un texte et un fichier.
+    const document = (await db.document.findFirst({ where: { applicationId: application.id } }))!;
+    const cle = `dossiers/${application.id}/redepose-s252.pdf`;
+    fauxStockage.seau("immipro-documents").set(cle, Buffer.from("%PDF redéposée"));
+    await db.documentVersion.create({
+      data: {
+        documentId: document.id,
+        rank: 2,
+        objectKey: cle,
+        checksum: `somme-s252-${process.pid}`,
+        mimeType: "application/pdf",
+        sizeBytes: 42,
+        scanState: "SAINE",
+        scannedAt: new Date(),
+      },
+    });
+    verifier((await vivantes(application.id)) === 1, "une pièce redéposée vit sur le dossier purgé");
+
+    // Il supprime son compte avant que la passe des suspensions ne repasse.
+    const leLendemain = new Date(douzeMois.getTime() + JOUR);
+    const bilan = await demanderLaSuppression(user.id, leLendemain);
+    const compte = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+    verifier(
+      (await vivantes(application.id)) === 0,
+      `la pièce redéposée est purgée avec le compte (${await vivantes(application.id)} vivante)`,
+    );
+    verifier(!fauxStockage.seau("immipro-documents").has(cle), "son fichier a quitté le stockage");
+    verifier(
+      bilan.anonymise === true && compte.deletedAt !== null,
+      "et alors seulement le compte est anonymisé (RG-10.4)",
+    );
+    const final = await etat(application.id);
+    verifier(
+      final.status === "ARCHIVE" && final.purgedAt?.getTime() === leLendemain.getTime(),
+      `le dossier est archivé, purgé à la date de la demande (${final.status})`,
+    );
+  }
+
   console.log("\nLa garde : un dossier suspendu porte sa date, aucun autre");
   {
     const quelconque = (await db.application.findFirst({ where: { status: "SOUMIS" } }))!;
