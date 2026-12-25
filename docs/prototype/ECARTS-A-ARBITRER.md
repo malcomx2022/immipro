@@ -14221,6 +14221,39 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.255 — `/inscription` suit la règle de la connexion pour un compte connecté
+
+**25/12/2026.** Lot demandé par le responsable (« Aligner /inscription
+pour un compte interne connecté »), empilé sur S.254 (#383). Reste nommé
+par S.254. A-01, WF-02, S.211.
+
+**Le défaut.** Depuis le 06/10, `/inscription` renvoie une personne
+connectée vers la suite demandée, sinon vers `/tableau-de-bord` écrit en
+dur. Un compte interne y arrivait donc sur le tableau de bord candidat,
+qui ne porte aucun lien vers le back-office — le défaut que S.211 avait
+corrigé à la connexion.
+
+**La décision.** La page suit `destinationApresConnexion`, comme
+`/connexion` depuis S.254 : une seule règle pour les deux écrans. Sans
+suite, un compte interne arrive à `/veille`, un candidat au tableau de
+bord. La suite demandée reste suivie pour tout rôle (« Choisir un pack »
+des tarifs, 06/10) et reste filtrée par `suiteInterne`.
+
+**Conséquence de l'alignement.** Une adresse non confirmée passe par la
+vérification, suite gardée, au lieu d'aller droit à la suite : c'est le
+comportement de la connexion. L'ouverture de dossier refusait déjà ce
+compte en le menant à la vérification (S.238) ; il y arrive un écran
+plus tôt.
+
+**Preuves.** Rouge avant : trois des six tests de
+`tests/inscription-deja-connecte.test.ts`. La garde de source de
+`tests/entree-dossier.test.ts` suit le nouvel appel, même attente (la
+suite est suivie). Après : `npm run check` vert (249 fichiers, 4 672
+tests).
+
+**Limites.** Non éprouvé en navigateur. `/verification` et
+`/mot-de-passe` ne sont pas concernés.
+
 ## S.254 — `/connexion` renvoie un compte déjà connecté
 
 **25/12/2026.** Lot demandé par le responsable (« Rediriger /connexion
