@@ -77,6 +77,30 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.255 — `/inscription` suit la règle de la connexion — 25/12/2026
+
+Lot demandé par le responsable, empilé sur S.254 (#383). Connecté et sans
+suite, `/inscription` menait tout compte à `/tableau-de-bord` écrit en
+dur, compte interne compris. La page suit `destinationApresConnexion`,
+comme `/connexion` : back-office pour un compte interne, tableau de bord
+pour un candidat, suite interne suivie pour tout rôle. Conséquence : une
+adresse non confirmée passe par la vérification, suite gardée. Ne pas
+réécrire de destination en dur dans ces deux pages. Rouge avant : trois
+tests. Non éprouvé en navigateur. Lire le registre, entrée S.255.
+
+### S.254 — `/connexion` renvoie un compte déjà connecté — 25/12/2026
+
+Lot demandé par le responsable. Base `af9f01f` (#382 fusionnée, en
+service). La page rouvrait le formulaire sur une session ouverte (limite
+de S.253). Elle lit la session et mène où une connexion aurait mené
+(`destinationApresConnexion`, S.211) : suite interne, sinon back-office ou
+tableau de bord, vérification si l'adresse n'est pas confirmée. Sans
+session, ou session échue ou fermée, le formulaire reste. La page est
+rendue à la demande, comme l'inscription. Ne pas réécrire la décision
+dans la page, ne pas suivre une suite hors `suiteInterne`. Rouge avant :
+six tests. `/inscription` alignée en S.255. Lire le registre, entrée
+S.254.
+
 ### S.253 — l'en-tête public ramène à l'espace — 25/12/2026
 
 Lot demandé par le responsable (« Corriger l'en-tête »), empilé sur S.252

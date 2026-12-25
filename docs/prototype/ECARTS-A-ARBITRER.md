@@ -14221,6 +14221,78 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.255 — `/inscription` suit la règle de la connexion pour un compte connecté
+
+**25/12/2026.** Lot demandé par le responsable (« Aligner /inscription
+pour un compte interne connecté »), empilé sur S.254 (#383). Reste nommé
+par S.254. A-01, WF-02, S.211.
+
+**Le défaut.** Depuis le 06/10, `/inscription` renvoie une personne
+connectée vers la suite demandée, sinon vers `/tableau-de-bord` écrit en
+dur. Un compte interne y arrivait donc sur le tableau de bord candidat,
+qui ne porte aucun lien vers le back-office — le défaut que S.211 avait
+corrigé à la connexion.
+
+**La décision.** La page suit `destinationApresConnexion`, comme
+`/connexion` depuis S.254 : une seule règle pour les deux écrans. Sans
+suite, un compte interne arrive à `/veille`, un candidat au tableau de
+bord. La suite demandée reste suivie pour tout rôle (« Choisir un pack »
+des tarifs, 06/10) et reste filtrée par `suiteInterne`.
+
+**Conséquence de l'alignement.** Une adresse non confirmée passe par la
+vérification, suite gardée, au lieu d'aller droit à la suite : c'est le
+comportement de la connexion. L'ouverture de dossier refusait déjà ce
+compte en le menant à la vérification (S.238) ; il y arrive un écran
+plus tôt.
+
+**Preuves.** Rouge avant : trois des six tests de
+`tests/inscription-deja-connecte.test.ts`. La garde de source de
+`tests/entree-dossier.test.ts` suit le nouvel appel, même attente (la
+suite est suivie). Après : `npm run check` vert (249 fichiers, 4 672
+tests).
+
+**Limites.** Non éprouvé en navigateur. `/verification` et
+`/mot-de-passe` ne sont pas concernés.
+
+## S.254 — `/connexion` renvoie un compte déjà connecté
+
+**25/12/2026.** Lot demandé par le responsable (« Rediriger /connexion
+pour un compte déjà connecté »). Base `af9f01f` (#382 fusionnée, en
+service). Limite laissée ouverte par S.253. A-02, WF-02, S.211.
+
+**Le défaut.** `/connexion` rendait le formulaire quelle que soit la
+session : un compte connecté qui y arrivait (favori, lien d'un email,
+adresse tapée) devait ressaisir ses identifiants pour retrouver un espace
+déjà ouvert.
+
+**La décision.** La page lit la session et mène où une connexion aurait
+mené — `destinationApresConnexion`, la règle de S.211, sans la réécrire :
+suite demandée si elle est interne, sinon back-office pour un compte
+interne et tableau de bord pour un candidat ; vérification, suite gardée,
+tant que l'adresse n'est pas confirmée. Même garde que l'inscription
+depuis le 06/10. Une suite externe, ou qui ramène à un écran du compte,
+n'est pas suivie (`suiteInterne`) : ni redirection ouverte, ni boucle.
+
+**Ce qui ne change pas.** Sans session, ou session échue ou fermée
+(déconnexion, « fermer toutes les sessions », changement de rôle,
+suspension), le formulaire reste. Un compte interne sans second facteur
+arrive au back-office, dont la garde le mène à « Sécurité du compte »
+(S.215), comme après une connexion.
+
+**Conséquence.** `/connexion` n'est plus pré-générée : elle se rend à la
+demande, comme `/inscription`. Aucun état vide, de chargement ou
+d'erreur ajouté : la redirection part avant tout rendu.
+
+**Preuves.** Rouge avant : six des sept tests de
+`tests/connexion-deja-connecte.test.ts`. Après : `npm run check` vert
+(248 fichiers, 4 666 tests), `npm run build` vert.
+
+**Limites.**
+
+- `/inscription` mène toujours un compte interne connecté au tableau de
+  bord candidat, pas au back-office : non touché, à aligner sur demande.
+- `/mot-de-passe` et `/verification` ne sont pas concernés.
+
 ## S.253 — l'en-tête public ramène un compte connecté à son espace
 
 **25/12/2026.** Lot demandé par le responsable (« Corriger l'en-tête »),

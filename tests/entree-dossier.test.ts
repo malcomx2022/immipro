@@ -40,7 +40,8 @@ describe("Entrée dans un dossier depuis les pages publiques", () => {
     expect(readFileSync("src/app/(public)/tarifs/Tarifs.tsx", "utf8")).toContain('href="/inscription?suite=%2Fdossiers%2Fnouveau"');
     const inscription = readFileSync("src/app/(auth)/inscription/page.tsx", "utf8");
     expect(inscription).toContain("acteurCourant()");
-    expect(inscription).toMatch(/redirect\(suiteInterne\(/u);
+    // S.255 : la suite est suivie par la règle de la connexion, qui la filtre par `suiteInterne`.
+    expect(inscription).toMatch(/redirect\(\s*destinationApresConnexion\(\(await searchParams\)\.suite,/u);
   });
 
   it("les pages lisent la session côté serveur", () => {

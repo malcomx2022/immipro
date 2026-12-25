@@ -3,7 +3,7 @@ import { Inscription } from "./Inscription";
 import { redirect } from "next/navigation";
 import { pagesPubliees } from "@/server/juridique/lecture";
 import { acteurCourant } from "@/server/securite/page";
-import { suiteInterne } from "@/domain/comptes/suite";
+import { destinationApresConnexion, suiteInterne } from "@/domain/comptes/suite";
 
 /**
  * A-01 — Inscription. WF-02.
@@ -27,16 +27,24 @@ export const dynamic = "force-dynamic";
  * tarifs reste statique (Q.B) et ne peut pas lire la session : c'est donc
  * l'inscription, déjà rendue à la demande, qui renvoie une personne
  * connectée vers la suite demandée — l'ouverture de dossier, où le pack se
- * choisit — ou vers son tableau de bord. La suite passe par la même règle
+ * choisit — ou vers son espace. La suite passe par la même règle
  * que la connexion : aucune adresse externe ou détournée.
+ *
+ * S.255 : la destination est celle de la connexion
+ * (`destinationApresConnexion`), comme sur `/connexion` depuis S.254. Sans
+ * suite, un compte interne arrive au back-office et non au tableau de bord
+ * candidat ; une adresse non confirmée passe par la vérification.
  */
 export default async function PageInscription({
   searchParams,
 }: {
   searchParams: Promise<{ suite?: string }>;
 }) {
-  if ((await acteurCourant()) !== null) {
-    redirect(suiteInterne((await searchParams).suite) ?? "/tableau-de-bord");
+  const acteur = await acteurCourant();
+  if (acteur !== null) {
+    redirect(
+      destinationApresConnexion((await searchParams).suite, acteur.emailVerifie, acteur.role),
+    );
   }
   const suite = suiteInterne((await searchParams).suite);
   // R-7 : la suite traverse l'inscription, jusqu'à la vérification.
