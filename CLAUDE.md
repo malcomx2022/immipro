@@ -77,6 +77,19 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.256 — images de base reprises de Dependabot — 25/12/2026
+
+Lot demandé par le responsable (« Reprendre les trois PR Dependabot
+ouvertes »). Base `7daa659` (#383 fusionnée, en service). #343, #361 et
+#364 étaient rouges pour des causes étrangères à leur contenu, et leurs
+empreintes avaient vieilli. Empreintes du 25/12 : PostgreSQL 16.16
+(compose **et** porte, que Dependabot ne reporte pas), Node 24.24.0
+(quatre étages), Garage v2.6.0. Aucune image lancée ici ; Garage n'est
+éprouvé par aucun test. Le déploiement recrée `postgres` et `minio`, sans
+sauvegarde des volumes de Garage ni retour arrière garanti : instantané
+du VPS avant de fusionner. Ne pas monter l'empreinte PostgreSQL du
+compose sans celle de `validation.yml`. Lire le registre, entrée S.256.
+
 ### S.255 — `/inscription` suit la règle de la connexion — 25/12/2026
 
 Lot demandé par le responsable, empilé sur S.254 (#383). Connecté et sans
