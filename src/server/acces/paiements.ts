@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { appliquerLaCouverture } from "@/server/acces/couverture";
 import { miseEnEtat } from "@/domain/dossiers/etat";
 import { echec } from "@/server/http/echecs";
-import { journaliser } from "@/server/acces/journal";
+import { journaliser, type EcritureAudit } from "@/server/acces/journal";
 import { ecartOuvert, type Resolution } from "@/domain/backoffice/ecart";
 import {
   A_REMBOURSER_A_LA_MAIN,
@@ -2042,11 +2042,24 @@ async function crediterLAchat(transaction: Transaction): Promise<IssueDuCredit> 
  * Idempotente : une obligation déjà ouverte n'est pas réécrite. Le premier
  * motif est celui qui a été décidé, et une reprise de job ne doit pas le
  * remplacer par le sien.
+ *
+ * ── La trace tient avec la décision — R-15, S.249 ────────────────────
+ *
+ * `trace` est la ligne de journal de la décision : qui, pourquoi. Elle
+ * s'écrit dans la transaction de l'obligation, donc **avant** que
+ * l'appelant n'envoie quoi que ce soit au fournisseur. La ligne venait
+ * après l'envoi : une base qui lâchait entre les deux laissait une
+ * demande de remboursement partie sans le nom de celui qui l'avait
+ * décidée. Sans trace écrite, pas d'obligation, et donc pas d'envoi.
+ *
+ * L'écriture porte l'état lu (`refundDueAt` nul) : de deux ouvertures
+ * simultanées, une seule écrit son motif et sa ligne.
  */
 export async function ouvrirUnRemboursement(
   transactionId: string,
   motif: string,
   maintenant = new Date(),
+  trace?: EcritureAudit,
 ): Promise<{ ouvert: true; reference: string } | { ouvert: false; raison: string }> {
   const transaction = await db.transaction.findUnique({
     where: { id: transactionId },
@@ -2112,9 +2125,15 @@ export async function ouvrirUnRemboursement(
     refundAmountMinor = suite.suite === "RETRAIT_INTEGRAL" ? suite.montant : null;
   }
 
-  await db.transaction.update({
-    where: { id: transactionId },
-    data: { refundDueAt: maintenant, refundBasis: motif, refundAmountMinor },
+  const ecrite = await db.$transaction(async (tx) => {
+    const { count } = await tx.transaction.updateMany({
+      where: { id: transactionId, refundDueAt: null, refundedAt: null },
+      data: { refundDueAt: maintenant, refundBasis: motif, refundAmountMinor },
+    });
+    if (count !== 1) return false;
+    if (trace) await journaliser(trace, tx);
+    return true;
   });
+  if (!ecrite) return { ouvert: false, raison: "déjà ouverte" };
   return { ouvert: true, reference: transaction.reference };
 }

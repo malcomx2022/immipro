@@ -137,10 +137,19 @@ export async function annulerLeRendezVous(
 
   let remboursementOuvert = false;
   if (issue === "REMBOURSABLE" && rendezVous.transactionId) {
+    // La décision et sa trace dans la même écriture, avant l'envoi (R-15).
+    const trace = {
+      acteurId: `candidat:${userId}`,
+      action: "paiement.remboursement" as const,
+      cible: `transaction:${rendezVous.transactionId}`,
+      motif: MOTIF_REMBOURSEMENT_ANNULATION,
+    };
+    const reperes = { rendezVous: rendezVous.id, creneau: rendezVous.startsAt.toISOString() };
     const ouverture = await ouvrirUnRemboursement(
       rendezVous.transactionId,
       MOTIF_REMBOURSEMENT_ANNULATION,
       maintenant,
+      { ...trace, details: { ...reperes, etape: "decision" } },
     );
     if (ouverture.ouvert) {
       remboursementOuvert = true;
@@ -151,23 +160,21 @@ export async function annulerLeRendezVous(
         fournisseur de la transaction, et une consultation payée en euros
         ne se rembourse pas chez celui des francs CFA.
       */
-      const envoi = await initierLeRemboursement(
-        ouverture.reference,
-        undefined,
-        maintenant,
-      ).catch(() => null);
+      const envoi = await initierLeRemboursement(ouverture.reference, undefined, maintenant).catch(
+        () => null,
+      );
 
+      /*
+        L'issue de l'envoi, sur une seconde ligne. L'annulation est déjà
+        faite et la décision déjà tracée : un journal indisponible ici ne
+        doit pas faire échouer la réponse au candidat, mais il se dit.
+      */
       await journaliser({
-        acteurId: `candidat:${userId}`,
-        action: "paiement.remboursement",
-        cible: `transaction:${rendezVous.transactionId}`,
-        motif: MOTIF_REMBOURSEMENT_ANNULATION,
-        details: {
-          rendezVous: rendezVous.id,
-          creneau: rendezVous.startsAt.toISOString(),
-          envoi: envoi?.issue ?? "indisponible",
-        },
-      }).catch(() => undefined);
+        ...trace,
+        details: { ...reperes, etape: "envoi", envoi: envoi?.issue ?? "indisponible" },
+      }).catch((e: unknown) =>
+        console.error("[remboursement] issue de l'envoi non journalisée", trace.cible, e),
+      );
     }
   }
 

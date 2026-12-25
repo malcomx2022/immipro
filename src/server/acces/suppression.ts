@@ -237,10 +237,19 @@ export async function acheverLaSuppression(
       continue;
     }
     if (!rendezVous.transactionId) continue;
+    // La décision et sa trace dans la même écriture, avant l'envoi (R-15).
+    const trace = {
+      acteurId: "systeme:suppression",
+      action: "paiement.remboursement" as const,
+      cible: `transaction:${rendezVous.transactionId}`,
+      motif: MOTIF_REMBOURSEMENT_SUPPRESSION,
+    };
+    const reperes = { rendezVous: rendezVous.id, creneau: rendezVous.startsAt.toISOString() };
     const ouverture = await ouvrirUnRemboursement(
       rendezVous.transactionId,
       MOTIF_REMBOURSEMENT_SUPPRESSION,
       maintenant,
+      { ...trace, details: { ...reperes, etape: "decision" } },
     );
     if (!ouverture.ouvert) continue;
 
@@ -268,17 +277,15 @@ export async function acheverLaSuppression(
       () => null,
     );
 
+    // L'issue de l'envoi, sur une seconde ligne : la décision est déjà
+    // tracée avec l'obligation. Un journal indisponible ici ne fait pas
+    // échouer la suppression promise au candidat, mais il se dit.
     await journaliser({
-      acteurId: "systeme:suppression",
-      action: "paiement.remboursement",
-      cible: `transaction:${rendezVous.transactionId}`,
-      motif: MOTIF_REMBOURSEMENT_SUPPRESSION,
-      details: {
-        rendezVous: rendezVous.id,
-        creneau: rendezVous.startsAt.toISOString(),
-        envoi: envoi?.issue ?? "indisponible",
-      },
-    }).catch(() => undefined);
+      ...trace,
+      details: { ...reperes, etape: "envoi", envoi: envoi?.issue ?? "indisponible" },
+    }).catch((e: unknown) =>
+      console.error("[remboursement] issue de l'envoi non journalisée", trace.cible, e),
+    );
   }
 
   await journaliser({

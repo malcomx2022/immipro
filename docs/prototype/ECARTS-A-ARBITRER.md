@@ -14221,6 +14221,85 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.249 — R-15 : la trace tient avec l'écriture qu'elle décrit
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-15 »).
+**Base** : empilé sur S.248 (#382). **Rattachement** : RG-15.1, RG-14.4,
+K.C (geste de remboursement), WF-14, B-02, B-04, B-08, S.101, INV-7.
+
+**Constat.** Quatre sites écrivaient d'abord et journalisaient ensuite.
+
+- **Remboursement.** La route du geste de support ouvrait l'obligation,
+  envoyait la demande au fournisseur, puis écrivait la ligne. Une base
+  qui lâchait entre les deux laissait une demande partie sans le nom de
+  l'opérateur ni son motif. Même ordre pour l'annulation d'un rendez-vous
+  et la suppression de compte, échec avalé.
+- **Publication d'une règle.** Ligne écrite après la transaction :
+  journal en panne, la version passait en vigueur, la précédente était
+  archivée, la route répondait 5xx, et rien ne portait la preuve de
+  RG-14.4 (rédacteur, publicateur, bloquantes touchées).
+- **Contenu éditorial.** Correction d'un document en ligne : document,
+  version et ligne en trois écritures, la dernière avalée. Publication,
+  retrait et restauration : hors transaction.
+- **Textes juridiques.** Validation et modification des variables :
+  lignes après la transaction, échec avalé — alors que le journal est le
+  seul endroit qui garde l'ancienne valeur d'une variable.
+
+**Correction.**
+
+- `ouvrirUnRemboursement` reçoit la `trace` de la décision et l'écrit
+  dans la transaction de l'obligation, elle-même conditionnée à l'état lu
+  (`refundDueAt` nul) : pas de trace, pas d'obligation, donc pas d'envoi ;
+  de deux ouvertures simultanées, une seule écrit son motif et sa ligne.
+  Les trois appelants passent la décision (`etape: "decision"`) à
+  l'ouverture, puis journalisent l'issue de l'envoi sur une seconde ligne
+  (`etape: "envoi"`). Pour l'annulation et la suppression, l'échec de
+  cette seconde ligne ne fait pas échouer le geste du candidat, mais il
+  est écrit en erreur au lieu d'être avalé.
+- `publierLaRegle` : transaction interactive, la ligne `regle.publication`
+  dedans.
+- Route des contenus : les quatre écritures (correction en ligne,
+  publication, retrait, restauration) tiennent document, version et ligne
+  dans une transaction ; `enregistrerUneVersion` accepte celle de
+  l'appelant.
+- `enregistrerLesVariables` et `validerUnTexte` : lignes dans la
+  transaction, plus d'échec avalé.
+
+**Preuves.** Sur PostgreSQL réel, journal mis en panne par un déclencheur
+sur l'action visée (`journalEnPanne`) :
+`smoke:publication` — trois vérifications rouges avant (version `PUBLISHED`
+et précédente `ARCHIVED` sans ligne), 249 vertes après ;
+`smoke:juridique` — cinq rouges avant, 36 vertes après ;
+`smoke:remboursement` — sept vérifications nouvelles (pas d'obligation
+sans ligne, aucune demande au fournisseur, une seule décision sur deux
+ouvertures simultanées), 167 vertes ; `smoke:consultation` — l'attente
+« une ligne » devient « une décision et une issue d'envoi, deux en
+tout », 73 vertes. `tests/trace-avec-l-ecriture.test.ts` : neuf gardes,
+huit rouges avant. Deux gardes de source alignées sur la nouvelle forme,
+même propriété (`divergence-due`, `historique-editorial`). `npm run
+check` : 242 fichiers, 4 623 tests. `smoke:montee`, `editoriale`,
+`facturation`, `purge` verts.
+
+**États.** Aucun écran modifié. Un journal indisponible rend désormais
+l'échec générique de la route, et rien n'est écrit : le geste se rejoue.
+
+**À ne pas faire.** Journaliser une publication, un texte juridique ou
+une décision de remboursement hors de la transaction de son écriture ;
+envoyer une demande au fournisseur avant la ligne de la décision ;
+remettre `.catch(() => undefined)` sur ces lignes.
+
+**Reste.** Un remboursement porte désormais deux lignes au journal
+(décision, issue de l'envoi) : B-06 les montre toutes deux. L'issue de
+l'envoi peut encore manquer si le journal tombe après l'appel — la
+décision, elle, est tracée, et l'état de la dette se lit en B-04. La
+relance horaire des remboursements n'a pas de ligne propre (inchangé).
+D'autres lignes gardent un échec avalé et ne sont pas touchées par ce
+lot : purge, réconciliation, facturation, réception des notifications,
+rapprochement manuel, export de portabilité, `compte.suppression`,
+blocage du second facteur. La route des contenus n'est éprouvée que par
+ses gardes de source et les parcours B-08 de la CI, pas par une fumée.
+Non éprouvé en navigateur. M.C reste ouvert.
+
 ## S.248 — R-14 : un dossier déposé ou clôturé n'ouvre plus de paiement d'analyses
 
 **Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-14 »).

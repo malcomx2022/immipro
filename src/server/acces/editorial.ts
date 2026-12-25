@@ -27,8 +27,7 @@ import { db } from "@/lib/db";
  */
 
 /** Ce qui vaut motif quand personne n'en a saisi un — voir plus bas. */
-export const MOTIF_CORRECTION_EN_LIGNE =
-  "Correction enregistrée sur un document déjà publié.";
+export const MOTIF_CORRECTION_EN_LIGNE = "Correction enregistrée sur un document déjà publié.";
 
 export interface Publication {
   /** L'identifiant de l'administrateur, tel que le journal le nomme. */
@@ -54,8 +53,14 @@ export interface Publication {
 export async function enregistrerUneVersion(
   docId: string,
   publication: Publication,
+  /**
+   * La transaction de l'appelant, quand la version doit tenir ou tomber
+   * avec l'écriture du document et sa ligne de journal (R-15, S.249). Sans
+   * elle, la fonction ouvre la sienne.
+   */
+  client?: Prisma.TransactionClient,
 ): Promise<number | null> {
-  return db.$transaction(async (tx) => {
+  const ecrire = async (tx: Prisma.TransactionClient): Promise<number | null> => {
     const doc = await tx.editorialDoc.findUnique({ where: { id: docId } });
     if (!doc || !doc.sourceLabel?.trim() || !doc.verifiedAt) return null;
 
@@ -83,7 +88,8 @@ export async function enregistrerUneVersion(
       },
     });
     return rang;
-  });
+  };
+  return client ? ecrire(client) : db.$transaction(ecrire);
 }
 
 /**

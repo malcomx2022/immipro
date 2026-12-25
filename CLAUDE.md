@@ -77,6 +77,23 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.249 — R-15 : la trace tient avec l'écriture — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-15 »), empilé sur S.248
+(#382). Quatre sites écrivaient puis journalisaient : un remboursement
+partait chez le fournisseur avant sa ligne ; une règle publiée, un
+contenu en ligne, un texte juridique pouvaient rester sans trace.
+`ouvrirUnRemboursement` écrit la `trace` de la décision avec
+l'obligation, sur l'état lu, avant tout envoi ; l'issue de l'envoi a sa
+seconde ligne. `publierLaRegle`, la route des contenus (quatre écritures)
+et les textes juridiques journalisent dans leur transaction. Ne pas
+journaliser ces écritures hors transaction, ne pas envoyer avant la
+ligne de la décision, ne pas avaler l'échec. Rouge avant : huit
+vérifications de fumée (journal mis en panne par déclencheur), huit
+gardes. Restes : d'autres lignes à échec avalé (purge, réconciliation,
+facturation…), non touchées. Non éprouvé en navigateur. Lire le registre,
+entrée S.249.
+
 ### S.248 — R-14 : un dossier figé n'achète plus d'analyses — 25/12/2026
 
 Lot demandé par le responsable (« Corriger R-14 »), empilé sur S.247

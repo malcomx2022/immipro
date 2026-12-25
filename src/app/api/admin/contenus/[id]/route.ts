@@ -10,11 +10,7 @@ import {
   champsDeLaVersion,
   enregistrerUneVersion,
 } from "@/server/acces/editorial";
-import {
-  corpsSchema,
-  verifierLeDocument,
-  type GenreDocument,
-} from "@/domain/editorial/document";
+import { corpsSchema, verifierLeDocument, type GenreDocument } from "@/domain/editorial/document";
 import { exigerUnTexteAffichable } from "@/server/editorial/publication";
 
 /** Le motif, consigné au journal d'audit : les trois actions l'exigent. */
@@ -70,7 +66,10 @@ export const PUT = route({
     chapeau: z.string().max(600),
     corps: z.unknown().optional(),
     source: z.string().max(200).optional(),
-    verifieeLe: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+    verifieeLe: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/u)
+      .optional(),
     pays: z.string().max(80).optional(),
     rubrique: z.string().max(80).optional(),
     auteur: z.string().max(80).optional(),
@@ -98,49 +97,63 @@ export const PUT = route({
       exigerUnTexteAffichable({ titre: corps.titre, chapeau: corps.chapeau }, lu.data, "enLigne");
     }
 
-    await db.editorialDoc.update({
-      where: { id: document.id },
-      data: {
-        title: corps.titre,
-        standfirst: corps.chapeau,
-        body: lu.data,
-        sourceLabel: corps.source?.trim() || null,
-        verifiedAt: corps.verifieeLe ? new Date(`${corps.verifieeLe}T00:00:00Z`) : null,
-        ...(corps.pays !== undefined ? { countryLabel: corps.pays.trim() || null } : {}),
-        ...(corps.rubrique !== undefined ? { section: corps.rubrique.trim() || null } : {}),
-        ...(corps.auteur !== undefined ? { author: corps.auteur.trim() || null } : {}),
-      },
-    });
-
-    /**
-     * Un document déjà publié dont on enregistre une correction doit la
-     * montrer : la page est en cache, et rien d'autre ne l'invalide.
-     *
-     * **Et cet enregistrement-là est une publication** — P.B. Le texte
-     * change sous les yeux du public à la seconde, sans passer par le
-     * bouton. Ne versionner que le bouton aurait laissé l'historique
-     * troué sur le chemin le plus courant, la correction d'un guide en
-     * ligne, tout en promettant une preuve de ce qui était public.
-     *
-     * Le motif n'est pas demandé ici, parce que cette route n'en demande
-     * pas et qu'exiger une justification pour corriger une coquille
-     * pousserait à ne pas corriger. Il dit donc ce qui s'est passé, ce
-     * qui est déjà plus que rien.
-     */
-    if (document.status === "PUBLIE") {
-      const rang = await enregistrerUneVersion(document.id, {
-        par: acteur!.id,
-        motif: MOTIF_CORRECTION_EN_LIGNE,
+    /*
+      Le document, sa version et sa trace dans une seule transaction —
+      R-15, S.249. Une correction en ligne est visible du public dès
+      l'écriture : sa ligne de journal venait après, échec avalé, et un
+      texte publié pouvait changer sans que rien ne dise qui l'avait
+      changé. Un brouillon n'écrit ni version ni ligne, comme avant.
+    */
+    const enLigne = document.status === "PUBLIE";
+    await db.$transaction(async (tx) => {
+      await tx.editorialDoc.update({
+        where: { id: document.id },
+        data: {
+          title: corps.titre,
+          standfirst: corps.chapeau,
+          body: lu.data,
+          sourceLabel: corps.source?.trim() || null,
+          verifiedAt: corps.verifieeLe ? new Date(`${corps.verifieeLe}T00:00:00Z`) : null,
+          ...(corps.pays !== undefined ? { countryLabel: corps.pays.trim() || null } : {}),
+          ...(corps.rubrique !== undefined ? { section: corps.rubrique.trim() || null } : {}),
+          ...(corps.auteur !== undefined ? { author: corps.auteur.trim() || null } : {}),
+        },
       });
-      await journaliser({
-        acteurId: acteur!.id,
-        action: "contenu.publication",
-        cible: `contenu:${document.id}`,
-        motif: MOTIF_CORRECTION_EN_LIGNE,
-        details: { genre: document.kind, slug: document.slug, version: rang },
-      }).catch(() => undefined);
-      revalider(document.kind as GenreDocument, document.slug);
-    }
+
+      /**
+       * Un document déjà publié dont on enregistre une correction doit la
+       * montrer : la page est en cache, et rien d'autre ne l'invalide.
+       *
+       * **Et cet enregistrement-là est une publication** — P.B. Le texte
+       * change sous les yeux du public à la seconde, sans passer par le
+       * bouton. Ne versionner que le bouton aurait laissé l'historique
+       * troué sur le chemin le plus courant, la correction d'un guide en
+       * ligne, tout en promettant une preuve de ce qui était public.
+       *
+       * Le motif n'est pas demandé ici, parce que cette route n'en demande
+       * pas et qu'exiger une justification pour corriger une coquille
+       * pousserait à ne pas corriger. Il dit donc ce qui s'est passé, ce
+       * qui est déjà plus que rien.
+       */
+      if (enLigne) {
+        const rang = await enregistrerUneVersion(
+          document.id,
+          { par: acteur!.id, motif: MOTIF_CORRECTION_EN_LIGNE },
+          tx,
+        );
+        await journaliser(
+          {
+            acteurId: acteur!.id,
+            action: "contenu.publication",
+            cible: `contenu:${document.id}`,
+            motif: MOTIF_CORRECTION_EN_LIGNE,
+            details: { genre: document.kind, slug: document.slug, version: rang },
+          },
+          tx,
+        );
+      }
+    });
+    if (enLigne) revalider(document.kind as GenreDocument, document.slug);
 
     // Les fautes sont rendues, pas opposées : elles s'affichent à côté du
     // champ, et c'est la publication qui les refusera.
@@ -196,16 +209,22 @@ export const POST = route({
           corps: "Ce document n'est pas publié : il n'y a rien à retirer.",
         });
       }
-      await db.editorialDoc.update({
-        where: { id: vue.id },
-        data: { status: "RETIRE" },
-      });
-      await journaliser({
-        acteurId: acteur!.id,
-        action: "contenu.publication",
-        cible: `contenu:${vue.id}`,
-        motif: `Retrait — ${corps.motif}`,
-        details: { genre: vue.genre, slug: vue.slug },
+      // Le retrait et sa trace tiennent ensemble (R-15).
+      await db.$transaction(async (tx) => {
+        await tx.editorialDoc.update({
+          where: { id: vue.id },
+          data: { status: "RETIRE" },
+        });
+        await journaliser(
+          {
+            acteurId: acteur!.id,
+            action: "contenu.publication",
+            cible: `contenu:${vue.id}`,
+            motif: `Retrait — ${corps.motif}`,
+            details: { genre: vue.genre, slug: vue.slug },
+          },
+          tx,
+        );
       });
       revalider(vue.genre, vue.slug);
       return { etat: "RETIRE" as const };
@@ -246,28 +265,34 @@ export const POST = route({
         );
       }
 
-      await db.editorialDoc.update({
-        where: { id: vue.id },
-        data: restauree,
-      });
+      // Le texte restauré, sa version et sa trace tiennent ensemble (R-15).
+      await db.$transaction(async (tx) => {
+        await tx.editorialDoc.update({
+          where: { id: vue.id },
+          data: restauree,
+        });
 
-      const motif = `Restauration de la version ${version.rang} — ${corps.motif}`;
-      const rang =
-        vue.etat === "PUBLIE"
-          ? await enregistrerUneVersion(vue.id, { par: acteur!.id, motif })
-          : null;
+        const motif = `Restauration de la version ${version.rang} — ${corps.motif}`;
+        const rang =
+          vue.etat === "PUBLIE"
+            ? await enregistrerUneVersion(vue.id, { par: acteur!.id, motif }, tx)
+            : null;
 
-      await journaliser({
-        acteurId: acteur!.id,
-        action: "contenu.publication",
-        cible: `contenu:${vue.id}`,
-        motif,
-        details: {
-          genre: vue.genre,
-          slug: vue.slug,
-          restauree: version.rang,
-          ...(rang ? { version: rang } : {}),
-        },
+        await journaliser(
+          {
+            acteurId: acteur!.id,
+            action: "contenu.publication",
+            cible: `contenu:${vue.id}`,
+            motif,
+            details: {
+              genre: vue.genre,
+              slug: vue.slug,
+              restauree: version.rang,
+              ...(rang ? { version: rang } : {}),
+            },
+          },
+          tx,
+        );
       });
       if (vue.etat === "PUBLIE") revalider(vue.genre, vue.slug);
       return { etat: vue.etat, restauree: version.rang };
@@ -290,33 +315,37 @@ export const POST = route({
 
     exigerUnTexteAffichable({ titre: vue.titre, chapeau: vue.chapeau }, vue.corps, "publication");
 
-    await db.editorialDoc.update({
-      where: { id: vue.id },
-      data: {
-        status: "PUBLIE",
-        // La date de première publication ne bouge plus : un article
-        // republié après correction n'est pas un article du jour.
-        publishedAt: vue.publieLe ? undefined : new Date(),
-      },
-    });
+    // La mise en ligne, sa version et sa trace tiennent ensemble (R-15).
+    const version = await db.$transaction(async (tx) => {
+      await tx.editorialDoc.update({
+        where: { id: vue.id },
+        data: {
+          status: "PUBLIE",
+          // La date de première publication ne bouge plus : un article
+          // republié après correction n'est pas un article du jour.
+          publishedAt: vue.publieLe ? undefined : new Date(),
+        },
+      });
 
-    // La version d'abord, la ligne de journal ensuite : c'est elle qui la
-    // référence (P.B), et une ligne citant un rang qui n'existe pas
-    // vaudrait moins que pas de rang du tout.
-    const rang = await enregistrerUneVersion(vue.id, {
-      par: acteur!.id,
-      motif: corps.motif,
-    });
+      // La version d'abord, la ligne de journal ensuite : c'est elle qui la
+      // référence (P.B), et une ligne citant un rang qui n'existe pas
+      // vaudrait moins que pas de rang du tout.
+      const rang = await enregistrerUneVersion(vue.id, { par: acteur!.id, motif: corps.motif }, tx);
 
-    await journaliser({
-      acteurId: acteur!.id,
-      action: "contenu.publication",
-      cible: `contenu:${vue.id}`,
-      motif: `Publication — ${corps.motif}`,
-      details: { genre: vue.genre, slug: vue.slug, version: rang },
+      await journaliser(
+        {
+          acteurId: acteur!.id,
+          action: "contenu.publication",
+          cible: `contenu:${vue.id}`,
+          motif: `Publication — ${corps.motif}`,
+          details: { genre: vue.genre, slug: vue.slug, version: rang },
+        },
+        tx,
+      );
+      return rang;
     });
 
     revalider(vue.genre, vue.slug);
-    return { etat: "PUBLIE" as const, version: rang, adresse: `${CHEMIN[vue.genre]}/${vue.slug}` };
+    return { etat: "PUBLIE" as const, version, adresse: `${CHEMIN[vue.genre]}/${vue.slug}` };
   },
 });

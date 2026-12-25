@@ -218,6 +218,25 @@ const corpsDe = (erreur: unknown): string => {
   return String(porte?.echec?.corps ?? "");
 };
 
+/**
+ * Un journal qui refuse une action, le temps d'un scénario — R-15, S.249.
+ * Un déclencheur sur la table du journal lève une erreur pour l'action
+ * nommée : c'est la panne de base entre une écriture et sa trace, rendue
+ * reproductible. `retablir` le retire.
+ */
+const journalEnPanne = async (action: string): Promise<() => Promise<void>> => {
+  await db.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION fumee_journal_en_panne() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'journal en panne (fumee)'; END $$ LANGUAGE plpgsql`,
+  );
+  await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fumee_panne ON "AuditLog"`);
+  await db.$executeRawUnsafe(
+    `CREATE TRIGGER fumee_panne BEFORE INSERT ON "AuditLog" FOR EACH ROW WHEN (NEW.action = '${action}') EXECUTE FUNCTION fumee_journal_en_panne()`,
+  );
+  return async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fumee_panne ON "AuditLog"`);
+  };
+};
+
 try {
   /* Les deux comptes du back-office. */
   const redacteur = await db.user.create({
@@ -3004,6 +3023,60 @@ try {
     verifier(
       (await db.visaRule.findUniqueOrThrow({ where: { id: v3.id } })).status === "PUBLISHED",
       "la version en vigueur reste en ligne",
+    );
+
+    /*
+      R-15 (S.249) : la publication et sa ligne de journal tiennent
+      ensemble. La ligne venait après la transaction : journal en panne,
+      la version passait en vigueur, la précédente était archivée, et
+      rien ne disait qui avait publié (RG-14.4).
+    */
+    console.log("\nR-15 — une publication sans sa trace n'a pas lieu");
+    const v5 = await db.visaRule.create({
+      data: {
+        ...COUPLE,
+        category: "ETUDES",
+        version: 5,
+        effectiveFrom: new Date("2026-01-01"),
+        rules: RULES as never,
+        sourceUrl: brute.sourceUrl,
+        sourceTier: "OFFICIEL",
+        verifiedAt: new Date(),
+        verifiedBy: REDACTEUR.email,
+        nextReviewAt: new Date(minuit.getTime() + 30 * JOUR),
+        status: "DRAFT",
+      },
+    });
+    const retablir = await journalEnPanne("regle.publication");
+    let tombee = false;
+    try {
+      await publierLaRegle(v5.id, AUTRE, "Publication pendant une panne du journal");
+    } catch {
+      tombee = true;
+    } finally {
+      await retablir();
+    }
+    const v5Lue = await db.visaRule.findUniqueOrThrow({ where: { id: v5.id } });
+    const v3Lue = await db.visaRule.findUniqueOrThrow({ where: { id: v3.id } });
+    verifier(tombee, "journal en panne : la publication échoue");
+    verifier(
+      v5Lue.status === "DRAFT" && v5Lue.publishedAt === null && v5Lue.divergenceDueAt === null,
+      `la version reste un brouillon, sans dette de propagation (${v5Lue.status})`,
+    );
+    verifier(
+      v3Lue.status === "PUBLISHED",
+      `la version en vigueur n'est pas archivée (${v3Lue.status})`,
+    );
+    const reprise = await publierLaRegle(v5.id, AUTRE, "Publication après la panne");
+    verifier(
+      reprise.publiee === v5.id && reprise.archivee === v3.id,
+      "le journal revenu, le même geste publie",
+    );
+    verifier(
+      (await db.auditLog.count({
+        where: { action: "regle.publication", target: `visaRule:${v5.id}` },
+      })) === 1,
+      "et le journal porte une publication, une seule",
     );
   }
 

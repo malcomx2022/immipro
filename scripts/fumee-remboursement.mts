@@ -245,6 +245,25 @@ const solde = async (applicationId: string): Promise<number> => {
   return lignes.reduce((total, l) => total + l.delta, 0);
 };
 
+/**
+ * Un journal qui refuse une action, le temps d'un scénario — R-15, S.249.
+ * Un déclencheur sur la table du journal lève une erreur pour l'action
+ * nommée : c'est la panne de base entre une écriture et sa trace, rendue
+ * reproductible. `retablir` le retire.
+ */
+const journalEnPanne = async (action: string): Promise<() => Promise<void>> => {
+  await db.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION fumee_journal_en_panne() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'journal en panne (fumee)'; END $$ LANGUAGE plpgsql`,
+  );
+  await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fumee_panne ON "AuditLog"`);
+  await db.$executeRawUnsafe(
+    `CREATE TRIGGER fumee_panne BEFORE INSERT ON "AuditLog" FOR EACH ROW WHEN (NEW.action = '${action}') EXECUTE FUNCTION fumee_journal_en_panne()`,
+  );
+  return async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fumee_panne ON "AuditLog"`);
+  };
+};
+
 try {
   // ── 1. Deux reprises à la même milliseconde ─────────────────────────
   console.log("\nDeux reprises concurrentes");
@@ -1374,6 +1393,87 @@ try {
     } finally {
       globalThis.fetch = fetchDOrigine;
     }
+  }
+
+  // ── R-15. La décision et sa trace, avant tout envoi ─────────────────
+  console.log("\nR-15 — un remboursement sans sa trace ne s'ouvre pas, et rien ne part");
+  {
+    const { transaction } = await candidatPaye({ analyses: 30, sansObligation: true });
+    const trace = {
+      acteurId: "fumee:operateur",
+      action: "paiement.remboursement" as const,
+      cible: `transaction:${transaction.id}`,
+      motif: "Geste de support décidé pendant une panne du journal",
+      details: { origine: "geste_support", etape: "decision" },
+    };
+    const retablir = await journalEnPanne("paiement.remboursement");
+    let tombee = false;
+    try {
+      await ouvrirUnRemboursement(transaction.id, "Geste de support — panne", new Date(), trace);
+    } catch {
+      tombee = true;
+    } finally {
+      await retablir();
+    }
+    const sansDette = await db.transaction.findUniqueOrThrow({ where: { id: transaction.id } });
+    verifier(tombee, "journal en panne : l'ouverture échoue");
+    verifier(
+      sansDette.refundDueAt === null && sansDette.refundBasis === null,
+      "aucune obligation n'est écrite sans sa ligne de journal",
+    );
+    /*
+      Sans obligation, l'initiation n'envoie rien : c'est ce qui garantit
+      qu'aucune demande ne part chez le fournisseur avant sa trace.
+    */
+    let demandes = 0;
+    const temoin = {
+      demander: async () => {
+        demandes += 1;
+        return { issue: "acceptee" as const, providerRefundId: "re_fumee", accepteLe: new Date() };
+      },
+    };
+    const envoi = await initierLeRemboursement(transaction.reference, temoin as never);
+    verifier(
+      envoi.issue === "sans_objet" && demandes === 0,
+      `et aucune demande ne part chez le fournisseur (${envoi.issue}, ${demandes})`,
+    );
+
+    // Le journal revenu : la décision et sa ligne s'écrivent ensemble.
+    const ouverte = await ouvrirUnRemboursement(
+      transaction.id,
+      "Geste de support — après la panne",
+      new Date(),
+      trace,
+    );
+    const lignes = await db.auditLog.findMany({
+      where: { action: "paiement.remboursement", target: `transaction:${transaction.id}` },
+    });
+    verifier(ouverte.ouvert && lignes.length === 1, `la décision est tracée une fois (${lignes.length})`);
+
+    // Deux ouvertures simultanées : une seule écrit son motif et sa ligne.
+    const autre = await candidatPaye({ analyses: 30, sansObligation: true });
+    const traceDe = (qui: string) => ({
+      ...trace,
+      acteurId: qui,
+      cible: `transaction:${autre.transaction.id}`,
+    });
+    const issues = await Promise.all(
+      ["fumee:a", "fumee:b"].map((qui) =>
+        ouvrirUnRemboursement(autre.transaction.id, `Geste de ${qui}`, new Date(), traceDe(qui)),
+      ),
+    );
+    const tracees = await db.auditLog.findMany({
+      where: { action: "paiement.remboursement", target: `transaction:${autre.transaction.id}` },
+    });
+    const dette = await db.transaction.findUniqueOrThrow({ where: { id: autre.transaction.id } });
+    verifier(
+      issues.filter((i) => i.ouvert).length === 1 && tracees.length === 1,
+      `deux ouvertures simultanées : une seule décision, une seule ligne (${issues.filter((i) => i.ouvert).length}/${tracees.length})`,
+    );
+    verifier(
+      dette.refundBasis === `Geste de ${tracees[0]?.actorId}`,
+      "et le motif gardé est celui de la ligne écrite",
+    );
   }
 } finally {
   await db.$disconnect().catch(() => {});

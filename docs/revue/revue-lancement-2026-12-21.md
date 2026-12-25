@@ -100,7 +100,7 @@ confirmer avant correction.
 | # | Défaut | État |
 |---|---|---|
 | R-14 | Un paiement s'ouvre sur un dossier figé ou archivé : le candidat paie des analyses qu'il ne peut pas consommer | **Corrigé en S.248** |
-| R-15 | Le remboursement part chez le fournisseur avant sa ligne de journal ; publication de règle, correction d'un contenu en ligne et traces juridiques journalisées hors transaction ou avec échec avalé | Rapporté |
+| R-15 | Le remboursement part chez le fournisseur avant sa ligne de journal ; publication de règle, correction d'un contenu en ligne et traces juridiques journalisées hors transaction ou avec échec avalé | **Corrigé en S.249** (les autres lignes à échec avalé restent, voir le registre) |
 
 ### 4.3 Mineurs
 

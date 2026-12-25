@@ -19,8 +19,11 @@ const MIGRATION = lire("prisma/migrations/20261009090000_divergence_a_propager/m
 
 describe("la publication écrit sa dette de propagation", () => {
   it("dans sa transaction, à côté de la mise en vigueur", () => {
-    const transaction = PUBLICATION.slice(PUBLICATION.indexOf("db.$transaction(["));
-    const fin = transaction.indexOf("]);");
+    // Transaction interactive depuis S.249 (R-15) : la ligne de journal y
+    // est entrée. Elle se ferme au premier `});` de son niveau.
+    const transaction = PUBLICATION.slice(PUBLICATION.indexOf("db.$transaction(async (tx) => {"));
+    const fin = transaction.indexOf("\n  });");
+    expect(fin).toBeGreaterThan(-1);
     expect(transaction.slice(0, fin)).toMatch(/divergenceDueAt: aujourdhui/u);
   });
 
