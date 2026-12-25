@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import type { EtatStocke } from "@/domain/dossiers/etat";
 import { deviseProposee, devisesOuvertes } from "@/domain/payments/rail";
 import { fournisseursActifs } from "@/server/paiement/secrets";
 import { echec } from "@/server/http/echecs";
@@ -175,7 +176,11 @@ export async function consultationDuPaiement(
 }
 
 export interface Tunnel {
-  dossier: { id: string; pays: string; intitule: string };
+  /**
+   * `etat` : un dossier déposé ou clôturé n'achète plus d'analyses, et
+   * les deux écrans du tunnel le disent avant le clic (R-14).
+   */
+  dossier: { id: string; pays: string; intitule: string; etat: EtatStocke };
   /**
    * Suggérée par le pays du compte, et basculable à la main — parmi les
    * devises dont le rail est ouvert (`PAIEMENT_FOURNISSEURS`).
@@ -239,6 +244,7 @@ export async function tunnelDuPaiement(dossierId: string, userId: string): Promi
       id: dossier.id,
       pays: fiche?.pays ?? dossier.visaRule?.countryCode ?? "—",
       intitule: fiche?.intitule ?? "—",
+      etat: dossier.status,
     },
     devise: deviseProposee(deviseParDefaut(compte?.countryCode), ouvertes),
     devisesOuvertes: ouvertes,

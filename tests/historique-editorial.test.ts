@@ -153,7 +153,8 @@ describe("restaurer allonge l'histoire au lieu de la réécrire", () => {
   );
 
   it("le texte revient sur le document, la version reste où elle est", () => {
-    expect(bloc).toContain("db.editorialDoc.update");
+    // Dans la transaction de la restauration depuis S.249 (R-15).
+    expect(bloc).toContain("tx.editorialDoc.update");
     expect(bloc).toContain("champsDeLaVersion(version)");
     expect(bloc).not.toMatch(/editorialVersion\.(update|delete)/u);
   });

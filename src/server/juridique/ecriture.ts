@@ -35,7 +35,10 @@ export type IssueDesVariables =
     };
 
 /** Le rang suivant d'une page : la première version vaut 1. */
-async function rangSuivant(page: PageJuridique, tx: Pick<typeof db, "legalPublication">): Promise<number> {
+async function rangSuivant(
+  page: PageJuridique,
+  tx: Pick<typeof db, "legalPublication">,
+): Promise<number> {
   const max = await tx.legalPublication.aggregate({ where: { page }, _max: { rang: true } });
   return (max._max.rang ?? 0) + 1;
 }
@@ -76,7 +79,8 @@ export async function enregistrerLesVariables(
       const derniere = await derniereVersion(page);
       const decision = republication(modele, derniere, apres);
       if (!decision.republier) {
-        if (decision.raison !== "inchange") inchangees.push({ page, raison: RAISON_SANS_REPUBLICATION[decision.raison] });
+        if (decision.raison !== "inchange")
+          inchangees.push({ page, raison: RAISON_SANS_REPUBLICATION[decision.raison] });
         continue;
       }
       const rendu = rendre(modele, apres);
@@ -101,34 +105,47 @@ export async function enregistrerLesVariables(
       });
       republiees.push({ page, rang });
     }
-  });
 
-  await journaliser({
-    acteurId,
-    action: "juridique.variables",
-    cible: "juridique:variables",
-    motif: `Variables modifiées : ${changees.join(", ")}`,
-    details: {
-      changees: Object.fromEntries(changees.map((c) => [c, { avant: avant[c] ?? "", apres: apres[c] }])),
-      republiees,
-    },
-  }).catch(() => undefined);
-  for (const r of republiees) {
-    await journaliser({
-      acteurId,
-      action: "juridique.publication",
-      cible: `juridique:${r.page}`,
-      motif: "Republication après modification des variables",
-      details: { page: r.page, version: r.rang },
-    }).catch(() => undefined);
-  }
+    /*
+      Les traces tiennent avec ce qu'elles décrivent — R-15, S.249. Elles
+      venaient après la transaction, échec avalé : une variable changée et
+      un texte juridique republié pouvaient rester sans ligne, alors que
+      c'est le journal qui garde l'ancienne valeur.
+    */
+    await journaliser(
+      {
+        acteurId,
+        action: "juridique.variables",
+        cible: "juridique:variables",
+        motif: `Variables modifiées : ${changees.join(", ")}`,
+        details: {
+          changees: Object.fromEntries(
+            changees.map((c) => [c, { avant: avant[c] ?? "", apres: apres[c] }]),
+          ),
+          republiees,
+        },
+      },
+      tx,
+    );
+    for (const r of republiees) {
+      await journaliser(
+        {
+          acteurId,
+          action: "juridique.publication",
+          cible: `juridique:${r.page}`,
+          motif: "Republication après modification des variables",
+          details: { page: r.page, version: r.rang },
+        },
+        tx,
+      );
+    }
+  });
 
   return { ok: true, changees, republiees, inchangees };
 }
 
 export type IssueDeValidation =
-  | { ok: false; refus: readonly string[] }
-  | { ok: true; rang: number };
+  { ok: false; refus: readonly string[] } | { ok: true; rang: number };
 
 export async function validerUnTexte(
   page: PageJuridique,
@@ -160,16 +177,25 @@ export async function validerUnTexte(
         reason: attestation.motif.trim(),
       },
     });
+    // Avec la publication, pas après elle : un texte validé sans la ligne
+    // qui nomme son relecteur est ce que le journal doit empêcher (R-15).
+    await journaliser(
+      {
+        acteurId,
+        action: "juridique.validation",
+        cible: `juridique:${page}`,
+        motif: attestation.motif.trim(),
+        details: {
+          page,
+          version: r,
+          relecteur: attestation.relecteur.trim(),
+          relueLe: attestation.relueLe,
+        },
+      },
+      tx,
+    );
     return r;
   });
-
-  await journaliser({
-    acteurId,
-    action: "juridique.validation",
-    cible: `juridique:${page}`,
-    motif: attestation.motif.trim(),
-    details: { page, version: rang, relecteur: attestation.relecteur.trim(), relueLe: attestation.relueLe },
-  }).catch(() => undefined);
 
   return { ok: true, rang };
 }

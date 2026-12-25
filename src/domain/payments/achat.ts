@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getPack, RECHARGE_ANALYSES, CONSULTATION, type Devise } from "./pricing";
 import { CODE_MONTEE_DOSSIER } from "./montee";
+import { estFige, type EtatStocke } from "@/domain/dossiers/etat";
 
 /**
  * Ce qui s'achète, et comment cela se nomme d'un bout à l'autre.
@@ -265,4 +266,61 @@ export function ouvrableDepuisLeRecapitulatif(achat: Achat): boolean {
       throw new Error(`Achat non arbitré : ${JSON.stringify(jamais)}`);
     }
   }
+}
+
+/**
+ * Ce qu'un dossier figé n'achète plus — R-14, revue du 21/12/2026.
+ *
+ * Un dossier déposé ou clôturé n'accepte plus de pièce (INV-3, DOC-11
+ * §2.1). Un pack, une recharge ou un passage à Dossier achetés dessus
+ * créditent des analyses que rien ne peut plus consommer : le tunnel
+ * s'ouvrait pourtant, et le candidat payait. Rend la raison à dire, ou
+ * `null` quand l'achat reste ouvert.
+ *
+ * La consultation n'est pas concernée : elle ne crédite aucune analyse, et
+ * se paie là où son créneau se tient.
+ *
+ * Le `switch` est exhaustif à dessein : une catégorie ajoutée doit dire
+ * si elle a besoin d'un dossier ouvert.
+ */
+export function refusDAchatSurDossier(achat: Achat, etat: EtatStocke): string | null {
+  switch (achat.type) {
+    case "consultation":
+      return null;
+    case "pack":
+    case "recharge":
+    case "montee":
+      break;
+    default: {
+      const jamais: never = achat;
+      throw new Error(`Achat sans règle sur un dossier figé : ${JSON.stringify(jamais)}`);
+    }
+  }
+  if (!estFige(etat)) return null;
+  return etat === "SOUMIS"
+    ? "Ce dossier est déposé : il n'accepte plus de pièce, donc plus d'analyse. Des analyses achetées maintenant ne pourraient pas servir. Pour une autre démarche, ouvre un nouveau dossier : c'est sur lui que l'achat se fait."
+    : "Ce dossier est clôturé : il n'accepte plus de pièce, donc plus d'analyse. Des analyses achetées maintenant ne pourraient pas servir. Pour une autre démarche, ouvre un nouveau dossier : c'est sur lui que l'achat se fait.";
+}
+
+/**
+ * L'adresse où revenir après une reconnexion depuis le récapitulatif —
+ * revue du 21/12/2026, mineur, S.250.
+ *
+ * La suite ne portait que le dossier : le candidat reconnecté arrivait sur
+ * `/paiement/recapitulatif?dossier=…`, que la page rend introuvable faute
+ * d'achat. Elle porte ce que l'adresse d'origine portait, et rien d'autre.
+ */
+export function suiteDuRecapitulatif(parametres: {
+  dossier?: string;
+  achat?: string;
+  devise?: string;
+}): string {
+  const base = "/paiement/recapitulatif";
+  if (!parametres.dossier) return base;
+  const requete = new URLSearchParams({ dossier: parametres.dossier });
+  if (parametres.achat) requete.set("achat", parametres.achat);
+  if (parametres.devise === "EUR" || parametres.devise === "XOF") {
+    requete.set("devise", parametres.devise);
+  }
+  return `${base}?${requete.toString()}`;
 }

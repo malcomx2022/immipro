@@ -31,8 +31,17 @@ import {
   type EtendueDesComptes,
   type StatutCompte,
 } from "@/domain/backoffice/comptes";
-import type { Paiement, EtatOperateur, EtatRapprochement } from "@/domain/backoffice/reconciliation";
-import type { EcritureAudit, CategorieAudit } from "@/domain/backoffice/audit";
+import type {
+  Paiement,
+  EtatOperateur,
+  EtatRapprochement,
+} from "@/domain/backoffice/reconciliation";
+import {
+  PAGE_JOURNAL,
+  type CategorieAudit,
+  type EcritureAudit,
+  type VueDuJournal,
+} from "@/domain/backoffice/audit";
 import type { PieceEnEchec } from "@/domain/backoffice/revue";
 import type { ConsultantAdministre } from "@/domain/backoffice/consultants";
 import { aReconcilier, DELAI_RECONCILIATION_MINUTES } from "@/server/paiement/cycle";
@@ -88,10 +97,18 @@ export async function fichesSuivies(aujourdhui = new Date()): Promise<FicheSuivi
     orderBy: { nextReviewAt: "asc" },
   });
 
+  /*
+    Le dernier relevé **abouti** de chaque source — S.250. La lecture
+    prenait le dernier relevé portant un écart, quel que soit ce qui
+    l'avait suivi : un « À jour » consigné après l'arbitrage laissait
+    l'écart d'avant affiché en B-01, sur une fiche que le veilleur venait
+    de déclarer conforme. Une source restée injoignable ne dit rien de
+    l'écart : elle ne le ferme pas, et n'est donc pas lue ici.
+  */
   const derniers = await db.sourceCheck.findMany({
-    where: { difference: { not: null } },
+    where: { sourceUrl: { in: [...new Set(regles.map((r) => r.sourceUrl))] }, reachable: true },
     orderBy: { checkedAt: "desc" },
-    take: 50,
+    distinct: ["sourceUrl"],
   });
 
   return regles.map((r) => {
@@ -430,10 +447,7 @@ const statutDuCompte = (u: {
  * l'opérateur laisse une transaction confirmée non rapprochée, et aucun
  * paiement n'est accusé sur l'absence de réponse d'un tiers.
  */
-export async function paiements(
-  jourIso: string,
-  maintenant = new Date(),
-): Promise<Paiement[]> {
+export async function paiements(jourIso: string, maintenant = new Date()): Promise<Paiement[]> {
   /*
     Les transactions **de la journée**, et elles seules — 24/09/2026.
 
@@ -692,7 +706,12 @@ export async function dettesFedaPay(): Promise<DetteFedaPay[]> {
     montant: d.amountMajor,
     montantARendre: montantRenduEnUnites(d),
     devise: d.currency,
-    etape: etapeDe({ dueAt: d.refundDueAt, requestedAt: d.refundRequestedAt, refundedAt: d.refundedAt }) ?? "DECIDE",
+    etape:
+      etapeDe({
+        dueAt: d.refundDueAt,
+        requestedAt: d.refundRequestedAt,
+        refundedAt: d.refundedAt,
+      }) ?? "DECIDE",
     motif: d.refundBasis,
     initiee: d.refundAttemptedAt !== null,
     decideeLe: d.refundDueAt!.toISOString(),
@@ -722,7 +741,9 @@ export async function etatOperateur(maintenant = new Date()): Promise<EtatOperat
     : await db.transaction.count({
         where: {
           status: { in: ["INITIEE", "EN_ATTENTE"] },
-          createdAt: { lt: new Date(maintenant.getTime() - DELAI_RECONCILIATION_MINUTES * 60 * 1000) },
+          createdAt: {
+            lt: new Date(maintenant.getTime() - DELAI_RECONCILIATION_MINUTES * 60 * 1000),
+          },
         },
       });
 
@@ -824,7 +845,7 @@ const CATEGORIE: Record<string, CategorieAudit> = {
 /**
  * Les écritures d'une période, sans plafond.
  *
- * `journal()` en prend deux cents : c'est une lecture d'écran, et deux
+ * `journalDeLaVue()` en prend deux cents : c'est une lecture d'écran, et deux
  * cents lignes remplissent un tableau. Un export n'a pas le même droit —
  * tronqué en silence, il serait une attestation fausse, et c'est
  * exactement ce qu'un contrôle vient chercher. Les bornes sont incluses,
@@ -851,15 +872,52 @@ export async function journalDeLaPeriode(periode: {
   });
 }
 
-/** Deux cents lignes remplissent un tableau : c'est une lecture d'écran. */
-export async function journal(filtre?: CategorieAudit): Promise<EcritureAudit[]> {
-  const lignes = await lireLeJournal(200);
-  return lignes.filter((e) => (filtre ? e.categorie === filtre : true));
+/**
+ * Les actions que des catégories recouvrent, en condition de requête.
+ *
+ * La catégorie n'est pas une colonne : elle se déduit de l'action, et
+ * « Comptes » recueille toute action que la table ne nomme pas. Cochée,
+ * elle se lit donc par exclusion des autres ; sinon par inclusion.
+ */
+function actionsDesCategories(categories: readonly CategorieAudit[]): {
+  action?: { in: string[] } | { notIn: string[] };
+} {
+  if (categories.length === 0) return {};
+  const nommees = (garder: (c: CategorieAudit) => boolean) =>
+    Object.entries(CATEGORIE)
+      .filter(([, categorie]) => garder(categorie))
+      .map(([action]) => action);
+  return categories.includes("COMPTE")
+    ? { action: { notIn: nommees((c) => !categories.includes(c)) } }
+    : { action: { in: nommees((c) => categories.includes(c)) } };
+}
+
+/**
+ * La lecture d'écran — B-06, R-12.
+ *
+ * La page (`PAGE_JOURNAL`) est prise **dans** la période et les catégories
+ * demandées, et le périmètre est compté en entier : l'écran sait ce qu'il
+ * ne montre pas. Les deux cents lignes étaient auparavant les plus
+ * récentes du journal, filtrées dans le navigateur.
+ */
+export async function journalDeLaVue(
+  periode: { du: string; au: string },
+  categories: readonly CategorieAudit[],
+): Promise<VueDuJournal> {
+  const where = {
+    createdAt: bornesDesJoursCivils(periode.du, periode.au),
+    ...actionsDesCategories(categories),
+  };
+  const [ecritures, total] = await Promise.all([
+    lireLeJournal(PAGE_JOURNAL, where),
+    db.auditLog.count({ where }),
+  ]);
+  return { ecritures, total };
 }
 
 async function lireLeJournal(
   plafond: Plafond,
-  where?: { createdAt: { gte: Date; lt: Date } },
+  where?: Prisma.AuditLogWhereInput,
 ): Promise<EcritureAudit[]> {
   const lignes = await db.auditLog.findMany({
     where,
@@ -897,20 +955,19 @@ async function lireLeJournal(
     ]),
   );
 
-  return lignes
-    .map((l) => {
-      const compte = compteDeLActeur(l.actorId);
-      return {
-        id: l.id,
-        horodatage: l.createdAt.toISOString(),
-        acteur: acteurLisible(l.actorId, compte ? (identites.get(compte) ?? null) : null),
-        categorie: CATEGORIE[l.action] ?? ("COMPTE" as CategorieAudit),
-        action: l.action,
-        objet: l.target,
-        detail: l.reason,
-        origine: origineDe(l.actorId),
-      };
-    });
+  return lignes.map((l) => {
+    const compte = compteDeLActeur(l.actorId);
+    return {
+      id: l.id,
+      horodatage: l.createdAt.toISOString(),
+      acteur: acteurLisible(l.actorId, compte ? (identites.get(compte) ?? null) : null),
+      categorie: CATEGORIE[l.action] ?? ("COMPTE" as CategorieAudit),
+      action: l.action,
+      objet: l.target,
+      detail: l.reason,
+      origine: origineDe(l.actorId),
+    };
+  });
 }
 
 /**
@@ -1117,9 +1174,8 @@ function achatsCouvrants(
   return [...vus.values()];
 }
 
-const leurPack = <T extends { packCode: string }>(
-  transactions: readonly T[],
-): T | undefined => transactions.find((t) => achatDepuisLeCode(t.packCode).type === "pack");
+const leurPack = <T extends { packCode: string }>(transactions: readonly T[]): T | undefined =>
+  transactions.find((t) => achatDepuisLeCode(t.packCode).type === "pack");
 
 /**
  * Le tarif de chaque fournisseur — S.94. Un tarif unique passé ici vaut
@@ -1134,10 +1190,16 @@ const tarifDe = (tarifs: TarifsIA, fournisseur: CodeFournisseur): TarifIA | null
 const USAGES_A_RAPPROCHER: Prisma.AiUsageWhereInput = {
   OR: [
     { usageState: { in: ["INCONNUE", "PARTIELLE", "INVALIDE"] } },
-    { usageState: null, OR: [
-      { inputTokens: 0, outputTokens: 0 }, { inputTokens: null }, { outputTokens: null },
-      { inputTokens: { lt: 0 } }, { outputTokens: { lt: 0 } },
-    ] },
+    {
+      usageState: null,
+      OR: [
+        { inputTokens: 0, outputTokens: 0 },
+        { inputTokens: null },
+        { outputTokens: null },
+        { inputTokens: { lt: 0 } },
+        { outputTokens: { lt: 0 } },
+      ],
+    },
   ],
 };
 
@@ -1150,45 +1212,58 @@ export async function coutsParDossier(
     deux est la somme de deux tarifs — ou rien, si l'un manque ou si leurs
     devises diffèrent. Une somme partielle se lirait comme un coût complet.
   */
-  const [parFournisseur, incomplets] = await Promise.all([db.aiUsage.groupBy({
-    by: ["applicationId", "provider"],
-    _sum: { inputTokens: true, outputTokens: true },
-    _count: { _all: true },
-  }), db.aiUsage.groupBy({ by: ["applicationId"], where: USAGES_A_RAPPROCHER, _count: { _all: true } })]);
+  const [parFournisseur, incomplets] = await Promise.all([
+    db.aiUsage.groupBy({
+      by: ["applicationId", "provider"],
+      _sum: { inputTokens: true, outputTokens: true },
+      _count: { _all: true },
+    }),
+    db.aiUsage.groupBy({
+      by: ["applicationId"],
+      where: USAGES_A_RAPPROCHER,
+      _count: { _all: true },
+    }),
+  ]);
   const usages = [
     ...parFournisseur
-      .reduce((dossiers, u) => {
-        const cle = u.applicationId ?? "";
-        const fournisseur = fournisseurDeLUsage(u.provider);
-        const entree = u._sum.inputTokens ?? 0;
-        const sortie = u._sum.outputTokens ?? 0;
-        const tarif = tarifDe(tarifs, fournisseur);
-        const cout = coutMicrosDesJetons(tarif, entree, sortie);
-        const deja = dossiers.get(cle);
-        const devises = new Set([...(deja?.devises ?? []), ...(tarif ? [tarif.devise] : [])]);
-        dossiers.set(cle, {
-          applicationId: u.applicationId,
-          _sum: {
-            inputTokens: (deja?._sum.inputTokens ?? 0) + entree,
-            outputTokens: (deja?._sum.outputTokens ?? 0) + sortie,
-          },
-          _count: { _all: (deja?._count._all ?? 0) + u._count._all },
-          fournisseurs: [...new Set([...(deja?.fournisseurs ?? []), fournisseur])].sort(),
-          devises,
-          cout:
-            (deja && deja.cout === null) || cout === null || devises.size > 1
-              ? null
-              : (deja?.cout ?? 0) + cout,
-        });
-        return dossiers;
-      }, new Map<string, {
-        applicationId: string | null;
-        _sum: { inputTokens: number; outputTokens: number };
-        _count: { _all: number };
-        fournisseurs: CodeFournisseur[];
-        devises: Set<string>;
-        cout: number | null;
-      }>())
+      .reduce(
+        (dossiers, u) => {
+          const cle = u.applicationId ?? "";
+          const fournisseur = fournisseurDeLUsage(u.provider);
+          const entree = u._sum.inputTokens ?? 0;
+          const sortie = u._sum.outputTokens ?? 0;
+          const tarif = tarifDe(tarifs, fournisseur);
+          const cout = coutMicrosDesJetons(tarif, entree, sortie);
+          const deja = dossiers.get(cle);
+          const devises = new Set([...(deja?.devises ?? []), ...(tarif ? [tarif.devise] : [])]);
+          dossiers.set(cle, {
+            applicationId: u.applicationId,
+            _sum: {
+              inputTokens: (deja?._sum.inputTokens ?? 0) + entree,
+              outputTokens: (deja?._sum.outputTokens ?? 0) + sortie,
+            },
+            _count: { _all: (deja?._count._all ?? 0) + u._count._all },
+            fournisseurs: [...new Set([...(deja?.fournisseurs ?? []), fournisseur])].sort(),
+            devises,
+            cout:
+              (deja && deja.cout === null) || cout === null || devises.size > 1
+                ? null
+                : (deja?.cout ?? 0) + cout,
+          });
+          return dossiers;
+        },
+        new Map<
+          string,
+          {
+            applicationId: string | null;
+            _sum: { inputTokens: number; outputTokens: number };
+            _count: { _all: number };
+            fournisseurs: CodeFournisseur[];
+            devises: Set<string>;
+            cout: number | null;
+          }
+        >(),
+      )
       .values(),
   ];
 
@@ -1203,11 +1278,12 @@ export async function coutsParDossier(
     },
   });
 
-  return usages
-    .flatMap((u) => {
-      if (!u.applicationId) return [];
-      const dossier = dossiers.find((d) => d.id === u.applicationId);
-      /*
+  return (
+    usages
+      .flatMap((u) => {
+        if (!u.applicationId) return [];
+        const dossier = dossiers.find((d) => d.id === u.applicationId);
+        /*
         Le pack effectif et le prix **réellement payé** (S.92) : après un
         passage à Dossier, Dossier, et l'Essentiel plus la différence. La
         part du prix et le quota de jetons se lisent sur lui, et non sur
@@ -1215,47 +1291,51 @@ export async function coutsParDossier(
         grand livre —, on retombe sur le premier achat de catégorie pack,
         au prix encaissé.
       */
-      const effectif = packEffectif(achatsCouvrants(dossier?.credits ?? []));
-      const premier = effectif ? undefined : leurPack(dossier?.transactions ?? []);
-      const code = effectif?.code ?? premier?.packCode;
-      const pack = code ? getPack(code) : undefined;
-      const prix = effectif?.prixPaye ?? premier?.amountMajor ?? null;
-      const achat = effectif ? { currency: effectif.devise } : premier;
-      const jetonsEntree = u._sum.inputTokens ?? 0;
-      const jetonsSortie = u._sum.outputTokens ?? 0;
-      const appelsARapprocher = incomplets.find((i) => i.applicationId === u.applicationId)?._count._all ?? 0;
-      const coutMicros = appelsARapprocher > 0 ? null : u.cout;
-      return [
-        {
-          dossierId: u.applicationId,
-          appels: u._count._all,
-          appelsARapprocher,
-          jetonsEntree,
-          jetonsSortie,
-          coutMicros,
-          pack: pack?.code ?? code ?? null,
-          prixPack: prix,
-          devise: achat?.currency ?? null,
-          partDuPrix:
-            prix && coutMicros !== null ? coutMicros / 1_000_000 / prix : null,
-          quotaJetons: pack?.tokensIA ?? null,
-          partDuQuota: appelsARapprocher > 0 ? null : partDuQuotaIA(jetonsEntree + jetonsSortie, pack?.tokensIA ?? null),
-          fournisseurs: u.fournisseurs,
-        },
-      ];
-    })
-    /*
+        const effectif = packEffectif(achatsCouvrants(dossier?.credits ?? []));
+        const premier = effectif ? undefined : leurPack(dossier?.transactions ?? []);
+        const code = effectif?.code ?? premier?.packCode;
+        const pack = code ? getPack(code) : undefined;
+        const prix = effectif?.prixPaye ?? premier?.amountMajor ?? null;
+        const achat = effectif ? { currency: effectif.devise } : premier;
+        const jetonsEntree = u._sum.inputTokens ?? 0;
+        const jetonsSortie = u._sum.outputTokens ?? 0;
+        const appelsARapprocher =
+          incomplets.find((i) => i.applicationId === u.applicationId)?._count._all ?? 0;
+        const coutMicros = appelsARapprocher > 0 ? null : u.cout;
+        return [
+          {
+            dossierId: u.applicationId,
+            appels: u._count._all,
+            appelsARapprocher,
+            jetonsEntree,
+            jetonsSortie,
+            coutMicros,
+            pack: pack?.code ?? code ?? null,
+            prixPack: prix,
+            devise: achat?.currency ?? null,
+            partDuPrix: prix && coutMicros !== null ? coutMicros / 1_000_000 / prix : null,
+            quotaJetons: pack?.tokensIA ?? null,
+            partDuQuota:
+              appelsARapprocher > 0
+                ? null
+                : partDuQuotaIA(jetonsEntree + jetonsSortie, pack?.tokensIA ?? null),
+            fournisseurs: u.fournisseurs,
+          },
+        ];
+      })
+      /*
       Le plus alarmant des deux d'abord, et non la marge seule : sans
       tarif, `partDuPrix` vaut `null` partout, et le tri se faisait alors
       sur rien — le dossier à dix fois son quota pouvait finir en bas de
       liste. Les deux ratios sont comparables, puisque les deux disent
       « part de ce que le pack a vendu ».
     */
-    .sort(
-      (a, b) =>
-        Math.max(b.partDuPrix ?? 0, b.partDuQuota ?? 0) -
-        Math.max(a.partDuPrix ?? 0, a.partDuQuota ?? 0),
-    );
+      .sort(
+        (a, b) =>
+          Math.max(b.partDuPrix ?? 0, b.partDuQuota ?? 0) -
+          Math.max(a.partDuPrix ?? 0, a.partDuQuota ?? 0),
+      )
+  );
 }
 
 /**
@@ -1277,7 +1357,8 @@ export async function consommationParJour(depuis: Date): Promise<Journee[]> {
     const jour = jourCivil(u.createdAt);
     const cumul = parJour.get(jour) ?? { jour, jetons: 0, appels: 0 };
     cumul.jetons += Math.max(0, u.inputTokens ?? 0) + Math.max(0, u.outputTokens ?? 0);
-    if (usageARapprocher(u.usageState, u.inputTokens, u.outputTokens)) cumul.appelsARapprocher = (cumul.appelsARapprocher ?? 0) + 1;
+    if (usageARapprocher(u.usageState, u.inputTokens, u.outputTokens))
+      cumul.appelsARapprocher = (cumul.appelsARapprocher ?? 0) + 1;
     cumul.appels += 1;
     parJour.set(jour, cumul);
   }
@@ -1297,16 +1378,24 @@ export async function consommationParJour(depuis: Date): Promise<Journee[]> {
 export async function consommationParFournisseur(
   tarifs: TarifsIA = (fournisseur) => tarifDu(process.env, fournisseur),
 ): Promise<ConsommationDuFournisseur[]> {
-  const [lignes, incomplets] = await Promise.all([db.aiUsage.groupBy({
-    by: ["provider", "model"],
-    _sum: { inputTokens: true, outputTokens: true },
-    _count: { _all: true },
-  }), db.aiUsage.groupBy({ by: ["provider", "model"], where: USAGES_A_RAPPROCHER, _count: { _all: true } })]);
+  const [lignes, incomplets] = await Promise.all([
+    db.aiUsage.groupBy({
+      by: ["provider", "model"],
+      _sum: { inputTokens: true, outputTokens: true },
+      _count: { _all: true },
+    }),
+    db.aiUsage.groupBy({
+      by: ["provider", "model"],
+      where: USAGES_A_RAPPROCHER,
+      _count: { _all: true },
+    }),
+  ]);
   return lignes
     .map((l) => {
       const fournisseur = fournisseurDeLUsage(l.provider);
       const tarif = tarifDe(tarifs, fournisseur);
-      const appelsARapprocher = incomplets.find((i) => i.provider === l.provider && i.model === l.model)?._count._all ?? 0;
+      const appelsARapprocher =
+        incomplets.find((i) => i.provider === l.provider && i.model === l.model)?._count._all ?? 0;
       const jetonsEntree = l._sum.inputTokens ?? 0;
       const jetonsSortie = l._sum.outputTokens ?? 0;
       return {
@@ -1316,7 +1405,8 @@ export async function consommationParFournisseur(
         appelsARapprocher,
         jetonsEntree,
         jetonsSortie,
-        coutMicros: appelsARapprocher > 0 ? null : coutMicrosDesJetons(tarif, jetonsEntree, jetonsSortie),
+        coutMicros:
+          appelsARapprocher > 0 ? null : coutMicrosDesJetons(tarif, jetonsEntree, jetonsSortie),
         devise: tarif?.devise ?? null,
       };
     })
@@ -1456,9 +1546,7 @@ export async function editionDeLaRegle(id: string): Promise<VueEditionRegle | nu
       par: v.verifiedBy,
     })),
     brouillonExistant: existant !== undefined,
-    versionAEcrire: existant
-      ? existant.version
-      : Math.max(...versions.map((v) => v.version)) + 1,
+    versionAEcrire: existant ? existant.version : Math.max(...versions.map((v) => v.version)) + 1,
     // Jour UTC, celui que `programmerLaPublication` vérifie et que le
     // filtre candidat lit — pas le jour du fuseau d'affichage.
     aujourdhui: jourUtc(new Date()),

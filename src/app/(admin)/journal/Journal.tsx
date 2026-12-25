@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BlocEchec } from "@/components/ui/BlocEchec";
 import { Button } from "@/components/ui/Button";
+import { appeler } from "@/lib/api";
 import { telechargerFichier } from "@/lib/telechargement";
 import type { EchecCandidat } from "@/server/http/echecs";
 import { EnteteAdmin } from "@/components/admin/EnteteAdmin";
@@ -12,12 +13,15 @@ import {
   MENTION_EXPORT_VIDE,
   MENTION_IMMUABLE,
   MENTION_MOTIF_ACCES,
+  compteDEntrees,
   diagnostiquerPeriode,
+  mentionDeTroncature,
   nomDeLExport,
   filtrerAudit,
   type CategorieAudit,
   type EcritureAudit,
   type Periode,
+  type VueDuJournal,
 } from "@/domain/backoffice/audit";
 import { jourEnFrancais } from "@/domain/format/moment";
 import { cn } from "@/lib/utils";
@@ -59,14 +63,54 @@ const horodatage = (iso: string) =>
 
 export function Journal({
   ecritures,
+  total = ecritures.length,
   periode,
 }: {
   ecritures: readonly EcritureAudit[];
+  /** Ce que la période compte en base ; la page n'en porte que les plus récentes. */
+  total?: number;
   periode: Periode;
 }) {
   const [categories, setCategories] = useState<CategorieAudit[]>([]);
   const [envoi, setEnvoi] = useState(false);
   const [echec, setEchec] = useState<EchecCandidat | null>(null);
+
+  /**
+   * R-12 (S.246). Tant que la page porte toute la période, une catégorie
+   * se filtre ici. Dès qu'elle n'en porte qu'une partie, le filtre part à
+   * la base : chercher dans deux cents lignes une catégorie qui se trouve
+   * dans les suivantes faisait dire à l'écran « il ne s'est rien passé ».
+   */
+  const partielle = total > ecritures.length;
+  const enBase = partielle && categories.length > 0;
+  const cle = categories.join(",");
+  const [reponse, setReponse] = useState<
+    | ({ cle: string } & VueDuJournal)
+    | { cle: string; echec: EchecCandidat }
+    | null
+  >(null);
+  useEffect(() => {
+    if (!enBase) return;
+    let actif = true;
+    const parametres = new URLSearchParams({ du: periode.du, au: periode.au });
+    for (const categorie of cle.split(",")) parametres.append("categorie", categorie);
+    void appeler<VueDuJournal>(`/api/admin/journal?${parametres}`).then((resultat) => {
+      if (!actif) return;
+      setReponse(resultat.ok ? { cle, ...resultat.donnees } : { cle, echec: resultat.echec });
+    });
+    return () => {
+      actif = false;
+    };
+  }, [enBase, cle, periode.du, periode.au]);
+
+  const recue = enBase && reponse?.cle === cle ? reponse : null;
+  const lectureEnCours = enBase && !recue;
+  const echecDeLecture = recue && "echec" in recue ? recue.echec : null;
+  const vue: VueDuJournal | null = !enBase
+    ? { ecritures: [...ecritures], total: partielle ? total : -1 }
+    : recue && "ecritures" in recue
+      ? recue
+      : null;
 
   /**
    * L'export porte le périmètre affiché, pas le journal entier : la
@@ -85,10 +129,15 @@ export function Journal({
     if (!resultat.ok) setEchec(resultat.echec);
   }
 
-  const visibles = filtrerAudit(ecritures, periode, categories);
-  const vide = diagnostiquerPeriode(ecritures, periode, categories, (iso) =>
-    horodatage(iso),
-  );
+  const visibles = vue ? filtrerAudit(vue.ecritures, periode, categories) : [];
+  // Rien n'est dit d'une période tant que sa lecture n'est pas revenue :
+  // une attente ou un refus ne sont pas une absence d'écriture.
+  const vide = vue
+    ? diagnostiquerPeriode(vue.ecritures, periode, categories, (iso) => horodatage(iso))
+    : null;
+  // Page complète : le compte est celui du filtre local. Sinon, celui de la base.
+  const compte = vue ? (vue.total < 0 ? visibles.length : vue.total) : null;
+  const troncature = compte === null ? null : mentionDeTroncature(visibles.length, compte);
 
   const basculer = (categorie: CategorieAudit) =>
     setCategories((p) =>
@@ -99,7 +148,11 @@ export function Journal({
     <div className="flex flex-col">
       <EnteteAdmin
         titre="Journal d'audit"
-        resume={`${MENTION_IMMUABLE} ${visibles.length} ${visibles.length > 1 ? "entrées" : "entrée"} sur la période.`}
+        resume={
+          compte === null
+            ? MENTION_IMMUABLE
+            : `${MENTION_IMMUABLE} ${compteDEntrees(compte)}.`
+        }
         actions={
           <Button
             variante="secondaire"
@@ -114,6 +167,7 @@ export function Journal({
 
       <div className="flex flex-col gap-4 p-6">
         {echec ? <BlocEchec echec={echec} annonce /> : null}
+        {echecDeLecture ? <BlocEchec echec={echecDeLecture} annonce /> : null}
 
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-14 text-ink-700">
@@ -138,6 +192,17 @@ export function Journal({
             ))}
           </div>
         </div>
+
+        {troncature ? (
+          <p role="status" className="max-w-lecture text-pretty text-14 text-ink-700">
+            {troncature}
+          </p>
+        ) : null}
+        {lectureEnCours ? (
+          <p role="status" className="text-14 text-ink-700">
+            Lecture des écritures de cette catégorie…
+          </p>
+        ) : null}
 
         <div className="overflow-hidden rounded-lg border border-ink-300 bg-white">
           <table className="w-full text-14">

@@ -192,7 +192,9 @@ describe("l'état EXPIREE a enfin un écrivain", () => {
    * écriture de **document**, et nulle part ailleurs.
    */
   it("un état de document lu par le barème est écrit sur un document", () => {
-    const ecritures = /db\.document\.(update|updateMany|create|createMany)\s*\(([\s\S]{0,400}?)\n\s*\}\)/gu;
+    // `tx` comme `db` : depuis S.251 le déclassement et son alerte tiennent
+    // dans une transaction, et l'écriture passe par son client.
+    const ecritures = /(?:db|tx)\.document\.(update|updateMany|create|createMany)\s*\(([\s\S]{0,400}?)\n\s*\}\)/gu;
     const ecrits = new Set<string>();
     for (const f of fichiers("src")) {
       const code = sansCommentaires(readFileSync(f, "utf8"));

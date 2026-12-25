@@ -89,7 +89,7 @@ export function Profil({
     const resultat = await appeler("/api/comptes/profil", {
       methode: "PUT",
       corps: {
-        ...corpsDuProfil(profil),
+        ...corpsDuProfil(profil, initial.nom ?? ""),
         ...(numero ? { telephone: numero } : {}),
         // Toujours présentes, vides comprises : vider un champ est un geste.
         facturationNom: facturationNom.trim(),

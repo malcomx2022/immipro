@@ -14221,6 +14221,504 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.253 — l'en-tête public ramène un compte connecté à son espace
+
+**25/12/2026.** Lot demandé par le responsable (« Corriger l'en-tête »),
+empilé sur S.252 (#382). Dernier des trois mineurs laissés à décider en
+S.250 (revue du 21/12, § 4.3). Gabarit acquisition (DOC-12), S.211.
+
+**Le défaut.** Sur toute page publique, la barre haute n'offrait que
+« Connexion » et « Créer un compte », connecté ou non. Un candidat revenu
+lire un guide n'avait aucun lien vers son espace, et « Connexion » lui
+rouvrait le formulaire : `/connexion` ne redirige pas un compte déjà
+connecté. (En S.250, ce registre disait que ce lien « mène déjà un compte
+connecté à son espace » : c'était faux, et c'est corrigé ici.)
+
+**La décision.** Connecté, les deux accès cèdent la place à « Mon
+espace », dans la barre et dans le menu mobile. L'adresse est celle
+d'une connexion sans suite (`espaceDuCompte`, sur
+`destinationApresConnexion`) : back-office pour un compte interne,
+tableau de bord pour un candidat, vérification tant que l'adresse n'est
+pas confirmée.
+
+**Pourquoi la barre ne lit pas la session.** Le gabarit public sert des
+pages en cache (guides, articles, tarifs). Lire le cookie dans le gabarit
+les rendrait toutes dynamiques. La barre rendue par le serveur reste donc
+celle du visiteur ; `AccesAuCompte` demande l'espace après l'affichage à
+`GET /api/comptes/session` — publique, sous la limite de lecture, et
+muette sur le compte : une adresse interne ou `null`, ni adresse email, ni
+rôle, ni identifiant. La barre et le menu partagent une requête.
+
+**États.** Chargement : la barre du visiteur, sans saut pour lui. Erreur
+ou hors ligne : la barre du visiteur reste, rien n'est retiré sur un
+doute. Une adresse qui n'est pas de ce site n'est pas suivie
+(`cheminInterne`).
+
+**Preuves.** Rouge avant : huit des onze tests nouveaux
+(`tests/ui/entete-connecte.test.tsx`, `tests/session-lue.test.ts`). Après :
+`npm run check` vert (247 fichiers, 4 659 tests), les tests existants du
+gabarit inchangés et verts, `npm run build` vert.
+
+**Limites.**
+
+- Pour un compte connecté, la barre affiche un instant les accès du
+  visiteur avant de basculer : c'est le prix du cache gardé.
+- Après une connexion ou une déconnexion sans changer de gabarit, la
+  barre déjà montée ne se relit pas ; les deux gestes quittent le gabarit
+  public (S.211, S.212), donc le cas ne se présente pas aujourd'hui.
+- Une requête de plus par affichage du gabarit public.
+- Aucun parcours Playwright ne clique « Mon espace » ; les parcours
+  existants cliquent « Connexion » sans session, ce qui reste vrai. Non
+  éprouvé en navigateur.
+- `/connexion` ne redirige toujours pas un compte connecté : hors de ce
+  lot.
+
+## S.252 — une suppression de compte emporte la pièce redéposée sur un dossier suspendu déjà purgé
+
+**25/12/2026.** Lot demandé par le responsable (« Corriger le dossier
+suspendu déjà purgé »), empilé sur S.251 (#382). Deuxième des trois
+mineurs laissés à décider en S.250 (revue du 21/12, § 4.3). RG-10.4,
+INV-5, arbitrage S.78.
+
+**Le défaut.** La purge efface des octets, pas un dossier (S.78) : un
+dossier suspendu purgé à douze mois reste `SUSPENDU`, daté purgé, et la
+pause n'empêche pas d'y redéposer. `purgerSurDemande` ne visait que les
+dossiers `purgedAt: null`, et `acheverLaSuppression` ne comptait que
+ceux-là comme « restant à purger ». Un candidat qui redéposait une pièce
+puis supprimait son compte avant que la passe des suspensions ne
+réannonce la purge voyait son compte anonymisé **par-dessus la pièce** :
+la version vivante, son fichier dans le stockage, et un dossier resté
+`SUSPENDU` — un fichier sans propriétaire, ce que RG-10.4 interdit.
+
+**La correction.** La demande vise tout dossier qui porte encore un
+contenu, qu'il se dise purgé ou non (`PORTE_UNE_VERSION_VIVANTE`), et lui
+retire sa date de purge — le geste que fait déjà la passe des suspensions
+quand elle annonce la purge suivante. La purge le reprend, l'archive
+(`etatApresPurge` sur demande), et le compte n'est anonymisé que si plus
+aucun dossier ne porte de version vivante.
+
+**Ce qui n'est pas changé, et pourquoi.** Le dépôt sur un dossier suspendu
+purgé ne retire pas la date de purge. Le faire là exposerait la pièce à la
+purge de la nuit suivante sans préavis : la date annoncée à onze mois est
+déjà passée, et c'est la passe des suspensions qui en pose une nouvelle,
+avec ses trente jours. Entre le dépôt et cette passe, le dossier se dit
+encore purgé à l'écran alors qu'il porte une pièce : écart connu, d'un
+jour au plus.
+
+**Preuves.** Rouge avant : trois vérifications de `smoke:conservation`
+(pièce vivante après la suppression, fichier resté, dossier `SUSPENDU`),
+le compte étant bien anonymisé. Après : les cinq vertes ; `npm run check`
+vert (245 fichiers, 4 648 tests) ; `smoke:conservation`, `purge`,
+`transitions` et `depot` verts.
+
+**Limites.** Les comptes déjà anonymisés dans ce cas ne sont pas
+recherchés : le cas demande douze mois de suspension, et la production n'a
+pas cet âge ; l'inventaire du stockage (S.151) classerait un tel fichier.
+Le cas où le stockage refuse la pièce redéposée repose sur le chemin
+existant (dossier laissé non purgé, compte non anonymisé), non rejoué
+séparément ici. Non éprouvé en navigateur.
+
+## S.251 — purge, péremption et rappels ne s'arrêtent plus au premier échec
+
+**25/12/2026.** Lot demandé par le responsable (« Isoler les passes »),
+empilé sur S.250 (#382). Premier des trois mineurs laissés à décider en
+S.250 (revue du 21/12, § 4.3). INV-5, RG-07.4, WF-11.
+
+**Le défaut.** Les trois passes bouclaient sur leurs dossiers sans garde.
+Une écriture refusée par la base pour un seul dossier levait :
+
+- *purge* — tous les dossiers échus rangés après lui gardaient leurs
+  pièces au-delà de la durée annoncée (INV-5), et les autres durées de
+  conservation et les suppressions de compte, qui viennent ensuite dans la
+  même tâche, n'étaient pas jouées non plus ;
+- *péremption* — les pièces suivantes restaient « conformes », aucun
+  dossier n'était recalculé. Et le déclassement et son alerte étaient deux
+  écritures : l'alerte refusée, la pièce restait `EXPIREE` sans que le
+  candidat soit prévenu, et aucune passe ne la retrouvait (elles ne lisent
+  que `CONFORME`) ;
+- *rappels* — les candidats rangés après le dossier en échec restaient
+  sans rappel, cette heure-là et les suivantes.
+
+**La décision, prise sur le modèle qui existe.** Les passes de
+conservation, d'inactivité et de divergence isolent déjà chaque dossier,
+rendent des `incidents` nommés, et le worker fait échouer la tâche après
+avoir écrit le bilan, pour que la file rejoue et que l'échec se voie. Les
+trois passes suivent ce modèle, sans mécanisme nouveau :
+
+- chaque dossier dans son `try` ; l'échec devient `incidents` (identifiant
+  et cause), les autres dossiers sont traités ;
+- rien n'est marqué fait pour le dossier en échec : le dossier reste échu,
+  la pièce reste `CONFORME`, aucun rappel n'est réservé — la passe suivante
+  le reprend ;
+- la péremption déclasse et prévient dans une transaction, sur l'état lu
+  (`CONFORME`, même échéance) ;
+- le worker écrit le bilan puis lève (`echecDeLaPasse`).
+
+`causeDeLIncident` et `echecDeLaPasse` vivent dans
+`src/server/jobs/incident.ts`. Les trois passes plus anciennes gardent leur
+copie privée de `cause` : non touchées par ce lot.
+
+**Effet de bord voulu.** Une suppression de compte dont la purge échoue en
+base ne lève plus chez le candidat : elle reste « suppression demandée »,
+visible en B-03, et la tâche de nuit la reprend — le chemin déjà prévu
+pour une panne du stockage (RG-10.4).
+
+**Preuves.** Rouge avant, une panne de base posée par déclencheur sur un
+seul dossier : trois vérifications de `smoke:rappels`, quatre de
+`smoke:purge`, cinq de `smoke:publication` (péremption). Après :
+`npm run check` vert (244 fichiers, 4 645 tests), les trois fumées vertes,
+ainsi que `transitions`, `conservation`, `worker`, `balayage` et `depot`.
+Une garde existante (`tests/peremption.test.ts`) cherchait l'écriture de
+`EXPIREE` sous `db.document` seulement ; elle reconnaît aussi `tx.document`,
+attente inchangée.
+
+**Limites.**
+
+- Le rejeu par la file suit la configuration de pg-boss, non relue ici ;
+  la passe planifiée suivante reprend de toute façon.
+- Un recalcul de complétude qui échoue après le déclassement est nommé,
+  mais la passe suivante ne le rejoue pas (la pièce n'est plus
+  `CONFORME`). L'écran et le dépôt lisent la péremption du jour sans
+  l'attendre (C-16, S.188) ; le `PRET` stocké peut rester périmé jusqu'au
+  recalcul suivant.
+- La ligne `piece.purge` du journal garde son échec avalé (reste de S.249).
+- `purgerCeQuiEstEchu` (alertes, journal, sessions) n'est pas découpée :
+  quatre suppressions en masse, sans boucle par dossier.
+- Non éprouvé sur une panne réelle de production ; la panne est simulée.
+
+## S.250 — mineurs de la revue de lancement : six corrigés, trois à décider
+
+**25/12/2026.** Lot demandé par le responsable (« Corriger les mineurs »),
+empilé sur S.249 (#382). La revue du 21/12, § 4.3, rapportait neuf défauts
+sans effet au lancement. Six sont nets et bornés ; ils sont corrigés ici.
+Trois demandent un choix que le code ne peut pas faire seul.
+
+**Corrigés.**
+
+1. *`publierLaRegle` ne lisait pas l'état de la version.* Appelée par la
+   route sur une version déjà en vigueur, elle réécrivait sa date d'effet
+   et journalisait une seconde publication ; sur une version archivée,
+   elle la remettait en ligne et archivait celle qui l'avait remplacée.
+   `refusDePublierCetEtat` (domaine) est opposé en tête de
+   `controlerLaPublication` — donc aussi à la programmation et à la passe
+   horaire. WF-14 étape 5, RG-14.4.
+2. *Vider la source d'un contenu en ligne rendait une erreur générique.*
+   La contrainte de la base refusait, et l'opérateur ne savait pas quel
+   champ rétablir. Le `PUT` de B-08 refuse avant l'écriture
+   (`publication_refusee`) en nommant la source, la date de vérification,
+   ou les deux, et dit l'autre issue : retirer d'abord le document. INV-8.
+3. *Un écart ancien restait affiché en B-01 après « À jour ».*
+   `fichesSuivies` prenait le dernier relevé portant un écart, quoi qu'il
+   ait suivi. Elle lit le dernier relevé **abouti** de chaque source : un
+   « À jour » ferme l'écart, une source injoignable ne le ferme pas.
+   WF-14 étape 2.
+4. *Enregistrer C-02 redécoupait prénom et nom.* Le champ unique recolle
+   les deux colonnes ; les recouper à chaque enregistrement changeait
+   « Jean Marie » / « Dupont » en « Jean » / « Marie Dupont ».
+   `corpsDuProfil` reçoit le nom lu : intact, il ne part pas, et la route
+   laisse les colonnes. Modifié ou vidé, il part comme avant.
+5. *Un refus de programmation dont le journal échouait interrompait la
+   passe.* La levée et sa ligne tiennent dans une transaction ; leur échec
+   devient un incident du bilan, la passe continue, et la programmation
+   n'est pas levée sans trace — la passe suivante la retrouve. S.227.
+6. *La suite de reconnexion du récapitulatif perdait l'achat.*
+   `suiteDuRecapitulatif` (domaine) porte dossier, achat et devise ; le
+   candidat reconnecté revient à son récapitulatif, plus à une adresse que
+   la page rend introuvable. $-02.
+
+**Non corrigés, à décider.**
+
+- *Purge, péremption et rappels s'arrêtent au premier échec de base.*
+  Isoler chaque dossier demande de dire ce qu'une passe partielle doit
+  rapporter et comment elle alerte l'exploitant ; trois passes, dont celle
+  d'INV-5. Un lot à part, avec ses fumées.
+- *Suppression de compte, et pièce redéposée, sur un dossier suspendu
+  déjà purgé.* Le cas demande douze mois de suspension ; la conduite à
+  tenir (rouvrir une rétention, refuser le dépôt) est une règle de
+  conservation, pas une correction.
+- *En-tête public sans retour vers l'espace pour un candidat connecté.*
+  Lire la session dans l'en-tête public change le rendu de toutes les
+  pages publiques (cache, parcours qui cliquent « Connexion ») : décision
+  de produit. Le lien « Connexion » mène déjà un compte connecté à son
+  espace.
+
+**Preuves.** Rouge avant : douze des quatorze tests de
+`tests/mineurs-revue-lancement.test.ts` ; dix vérifications de
+`smoke:publication` (version en vigueur et archivée republiées, passe
+interrompue). Le scénario B-01 de la fumée n'a pas été vu rouge seul : sur
+le code d'avant, la fumée s'arrête plus tôt ; sa garde de source, elle,
+était rouge. Après : `npm run check` vert (243 fichiers, 4 637 tests),
+`smoke:publication` 262 vérifications, aucune en échec.
+
+**Limites.** Les points 2, 4 et 6 sont tenus par des tests du domaine et
+des gardes de source, pas par un parcours en navigateur. Rien n'est
+éprouvé en navigateur. Aucune migration, aucune donnée réécrite.
+
+## S.249 — R-15 : la trace tient avec l'écriture qu'elle décrit
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-15 »).
+**Base** : empilé sur S.248 (#382). **Rattachement** : RG-15.1, RG-14.4,
+K.C (geste de remboursement), WF-14, B-02, B-04, B-08, S.101, INV-7.
+
+**Constat.** Quatre sites écrivaient d'abord et journalisaient ensuite.
+
+- **Remboursement.** La route du geste de support ouvrait l'obligation,
+  envoyait la demande au fournisseur, puis écrivait la ligne. Une base
+  qui lâchait entre les deux laissait une demande partie sans le nom de
+  l'opérateur ni son motif. Même ordre pour l'annulation d'un rendez-vous
+  et la suppression de compte, échec avalé.
+- **Publication d'une règle.** Ligne écrite après la transaction :
+  journal en panne, la version passait en vigueur, la précédente était
+  archivée, la route répondait 5xx, et rien ne portait la preuve de
+  RG-14.4 (rédacteur, publicateur, bloquantes touchées).
+- **Contenu éditorial.** Correction d'un document en ligne : document,
+  version et ligne en trois écritures, la dernière avalée. Publication,
+  retrait et restauration : hors transaction.
+- **Textes juridiques.** Validation et modification des variables :
+  lignes après la transaction, échec avalé — alors que le journal est le
+  seul endroit qui garde l'ancienne valeur d'une variable.
+
+**Correction.**
+
+- `ouvrirUnRemboursement` reçoit la `trace` de la décision et l'écrit
+  dans la transaction de l'obligation, elle-même conditionnée à l'état lu
+  (`refundDueAt` nul) : pas de trace, pas d'obligation, donc pas d'envoi ;
+  de deux ouvertures simultanées, une seule écrit son motif et sa ligne.
+  Les trois appelants passent la décision (`etape: "decision"`) à
+  l'ouverture, puis journalisent l'issue de l'envoi sur une seconde ligne
+  (`etape: "envoi"`). Pour l'annulation et la suppression, l'échec de
+  cette seconde ligne ne fait pas échouer le geste du candidat, mais il
+  est écrit en erreur au lieu d'être avalé.
+- `publierLaRegle` : transaction interactive, la ligne `regle.publication`
+  dedans.
+- Route des contenus : les quatre écritures (correction en ligne,
+  publication, retrait, restauration) tiennent document, version et ligne
+  dans une transaction ; `enregistrerUneVersion` accepte celle de
+  l'appelant.
+- `enregistrerLesVariables` et `validerUnTexte` : lignes dans la
+  transaction, plus d'échec avalé.
+
+**Preuves.** Sur PostgreSQL réel, journal mis en panne par un déclencheur
+sur l'action visée (`journalEnPanne`) :
+`smoke:publication` — trois vérifications rouges avant (version `PUBLISHED`
+et précédente `ARCHIVED` sans ligne), 249 vertes après ;
+`smoke:juridique` — cinq rouges avant, 36 vertes après ;
+`smoke:remboursement` — sept vérifications nouvelles (pas d'obligation
+sans ligne, aucune demande au fournisseur, une seule décision sur deux
+ouvertures simultanées), 167 vertes ; `smoke:consultation` — l'attente
+« une ligne » devient « une décision et une issue d'envoi, deux en
+tout », 73 vertes. `tests/trace-avec-l-ecriture.test.ts` : neuf gardes,
+huit rouges avant. Deux gardes de source alignées sur la nouvelle forme,
+même propriété (`divergence-due`, `historique-editorial`). `npm run
+check` : 242 fichiers, 4 623 tests. `smoke:montee`, `editoriale`,
+`facturation`, `purge` verts.
+
+**États.** Aucun écran modifié. Un journal indisponible rend désormais
+l'échec générique de la route, et rien n'est écrit : le geste se rejoue.
+
+**À ne pas faire.** Journaliser une publication, un texte juridique ou
+une décision de remboursement hors de la transaction de son écriture ;
+envoyer une demande au fournisseur avant la ligne de la décision ;
+remettre `.catch(() => undefined)` sur ces lignes.
+
+**Reste.** Un remboursement porte désormais deux lignes au journal
+(décision, issue de l'envoi) : B-06 les montre toutes deux. L'issue de
+l'envoi peut encore manquer si le journal tombe après l'appel — la
+décision, elle, est tracée, et l'état de la dette se lit en B-04. La
+relance horaire des remboursements n'a pas de ligne propre (inchangé).
+D'autres lignes gardent un échec avalé et ne sont pas touchées par ce
+lot : purge, réconciliation, facturation, réception des notifications,
+rapprochement manuel, export de portabilité, `compte.suppression`,
+blocage du second facteur. La route des contenus n'est éprouvée que par
+ses gardes de source et les parcours B-08 de la CI, pas par une fumée.
+Non éprouvé en navigateur. M.C reste ouvert.
+
+## S.248 — R-14 : un dossier déposé ou clôturé n'ouvre plus de paiement d'analyses
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-14 »).
+**Base** : empilé sur S.247 (#382). **Rattachement** : WF-05, $-01, $-02,
+INV-3, DOC-11 §2.1.
+
+**Constat.** Ni les écrans du tunnel ni `ouvrirLeTunnel` ne lisaient
+l'état du dossier. Sur un dossier `SOUMIS`, `ISSUE_DECLAREE`, `ABANDONNE`
+ou `ARCHIVE`, le choix du pack et le récapitulatif s'affichaient, la
+transaction se créait et le fournisseur était appelé : le candidat payait
+un pack, une recharge ou un passage à Dossier dont les analyses ne
+pouvaient plus servir, le dossier n'acceptant plus de pièce.
+
+**Correction.** `refusDAchatSurDossier(achat, etat)` (domaine,
+`payments/achat`) : pack, recharge et montée refusés sur un état figé,
+avec la raison — déposé ou clôturé — et la suite possible (ouvrir un
+nouveau dossier). `ouvrirLeTunnel`, seul point par où un paiement s'ouvre,
+l'oppose avant toute écriture et avant tout appel au fournisseur, reprise
+comprise (`achat_sur_dossier_fige`, 409, « Rien n'a été débité »). Les
+pages $-01 et $-02 rendent `AchatFerme` à la place du choix et du
+récapitulatif ; `Tunnel.dossier` porte `etat`.
+
+**Preuves.** `smoke:tunnel` sur PostgreSQL réel, neuf vérifications : les
+quatre états refusés sans transaction ni appel, et un tunnel ouvert avant
+le dépôt qui ne se reprend pas après ; neuf rouges sans la garde, 97
+vertes avec. `tests/achat-sur-dossier-fige.test.ts` (quatorze tests) et
+`tests/ui/achat-ferme.test.tsx` : rouges avant. Le contrat d'échec de
+`api-socle` a exigé la décision sur le nouveau message : inscrit dans
+`CONSERVE_DU_CANDIDAT`. `npm run check` : 241 fichiers, 4 614 tests. Non
+éprouvé en navigateur.
+
+**États.** Refus : écran dédié, raison, « Rien n'a été débité », retour au
+dossier et ouverture d'un nouveau. Vide et chargement : inchangés.
+
+**À ne pas faire.** Ouvrir un paiement d'analyses sans lire l'état du
+dossier ; contourner `ouvrirLeTunnel`.
+
+**Reste.** La consultation n'est pas concernée : elle ne crédite aucune
+analyse (WF-12, phase 3) — à trancher si un rendez-vous doit rester
+possible après une clôture. Un paiement **confirmé** après le dépôt (page
+hébergée ouverte avant, payée après) est toujours crédité : la
+notification signée fait foi (INV-7), et le rembourser est un geste de
+B-04, pas une règle écrite ici. Les liens qui mènent au tunnel depuis un
+dossier figé ne sont pas retirés : ils arrivent sur l'écran de refus. Les
+ventes de ce genre déjà encaissées, s'il y en a, ne sont pas recherchées.
+M.C reste ouvert : l'encaissement réel n'est pas levé par ce lot.
+
+## S.247 — R-13 : la feuille de divergence porte la source de la version proposée
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-13 »).
+**Base** : empilé sur S.246 (#382). **Rattachement** : T-02, WF-11, INV-8.
+
+**Constat.** La page des alertes passait à la feuille d'arbitrage
+`source: "référentiel ImmiPro"` et `verifieeLe: vue.nouvelle.publieeLe`,
+c'est-à-dire la date de création de la ligne en base. Sous deux montants
+et deux délais publiés par une autorité, le candidat lisait « Information
+vérifiée le [jour d'écriture] — source : référentiel ImmiPro » : ni la
+source officielle, ni le jour où elle a été vérifiée. Les autres écrans
+(P-03, P-04, C-04, T-01) portent l'hôte de `sourceUrl` et `verifiedAt`.
+
+**Correction.** `divergenceAArbitrer` rend `mention` : l'hôte de la source
+de la version **proposée** (`toRule.sourceUrl`) et sa date de vérification
+(`toRule.verifiedAt`). La page la répand telle quelle (`...vue.mention`).
+`publieeLe` reste ce qu'il est, la date d'entrée de la version au
+référentiel, et ne sert plus de date de vérification.
+
+**Preuves.** `tests/divergence-porte-sa-source.test.ts`, deux tests,
+rouges avant : la lecture rend `ind.nl` et la date de vérification,
+distincte de la création ; la page ne nomme plus la plateforme comme
+source. `smoke:publication` sur PostgreSQL réel : une vérification
+ajoutée, 244 vertes. `npm run check` : 239 fichiers, 4 597 tests. Aucun
+composant modifié : `DivergenceReglementaire` et `SourceNote` reçoivent
+les mêmes propriétés. Non éprouvé en navigateur.
+
+**États.** Inchangés : la mention n'existe qu'avec une divergence, et les
+deux colonnes sont obligatoires en base.
+
+**À ne pas faire.** Écrire une source en dur dans un écran ; prendre
+`createdAt` pour une date de vérification.
+
+**Reste.** La mention est celle de la version proposée seule ; la version
+suivie par le dossier a sa propre source, en général la même autorité, et
+elle n'est pas affichée sur T-02. La phrase « Changement détecté le… »
+garde la date de création de la divergence : c'est bien ce qu'elle dit.
+
+## S.246 — R-12 : le journal d'audit lit sa période en base, et dit ce qu'il ne montre pas
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-12 »).
+**Base** : empilé sur S.245 (#382). **Rattachement** : B-06, WF-15,
+RG-15.1.
+
+**Constat.** `journal()` rendait les deux cents écritures les plus
+récentes du journal entier ; l'écran y filtrait la période et les
+catégories dans le navigateur. Au-delà de deux cents écritures sur trente
+jours, l'en-tête comptait « 200 entrées sur la période », rien ne disait
+qu'il en manquait, et une catégorie absente de ces lignes s'affichait
+« Aucune écriture… il ne s'est rien passé » — la phrase que l'écran réserve
+à une absence réelle. L'export, lui, n'était pas plafonné : le fichier et
+l'écran ne disaient pas la même chose de la même période.
+
+**Correction.** `journalDeLaVue(periode, categories)` prend sa page
+(`PAGE_JOURNAL`, deux cents) **dans** la période et les catégories, et
+compte le périmètre entier. La catégorie n'est pas une colonne : elle se
+lit sur les actions, « Comptes » par exclusion des autres puisqu'elle
+recueille les actions non nommées. La route `GET /api/admin/journal`, qui
+n'avait aucun appelant, prend `du`, `au` et `categorie` comme l'export.
+L'écran : en-tête au compte de la base (`compteDEntrees`), mention
+d'étendue quand la page ne porte pas tout (`mentionDeTroncature`, qui
+renvoie à la catégorie et à l'export) ; tant que la page porte toute la
+période, la catégorie se filtre sur place, sinon elle part à la route.
+Attente et refus de lecture sont dits, jamais rendus comme une période
+vide. `journal()` est retirée.
+
+**Preuves.** `tests/journal-au-dela-de-la-page.test.ts` (sept tests) et
+cinq tests d'écran dans `tests/ui/p2-backoffice.test.tsx` : dix rouges
+avant. `smoke:conservation` sur PostgreSQL réel, six vérifications : 207
+écritures sur la période, page de 200, deux paiements anciens absents de
+la page (le filtre du navigateur les perdait) et rendus par la lecture en
+base. Deux gardes existantes suivent le renommage de la lecture
+(`acteur-du-journal`, `exports-csv`), propriété inchangée. `npm run
+check` : 238 fichiers, 4 595 tests. Non éprouvé en navigateur.
+
+**États.** Vide : inchangé, et réservé à une lecture revenue. Chargement :
+« Lecture des écritures de cette catégorie… ». Erreur : `BlocEchec` de la
+route, sans compte ni phrase d'absence.
+
+**À ne pas faire.** Filtrer une catégorie dans le navigateur sur une page
+partielle ; afficher un compte qui ne vient pas de la base quand la page
+est pleine.
+
+**Reste.** Pas de « page suivante » : au-delà de deux cents écritures
+d'une même catégorie, l'écran le dit et renvoie à l'export, écart assumé
+comme pour B-03 (S.235). La période affichée reste fixe, trente jours.
+L'export garde son filtre en mémoire après une lecture sans plafond :
+inchangé par ce lot.
+
+## S.245 — R-11 : les passes de conservation et d'inactivité n'écrivent que sur l'état lu
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-11 »).
+**Base** : `740b513` (#380 fusionnée). **Rattachement** : WF-10, RG-10.1,
+RG-10.2, INV-5, arbitrage S.78.
+
+**Constat.** `traiterLesDepots`, `traiterLesSuspensions` et
+`traiterLesBrouillonsInactifs` lisent leurs dossiers en tête de passe, puis
+écrivent dossier par dossier, après un courrier pour les deux premières.
+L'écriture portait sur l'identifiant seul. Reproduit sur PostgreSQL réel :
+le candidat confirme « l'instruction continue » pendant que son préavis
+part ; la confirmation est acceptée (conservation prolongée de six mois,
+purge annulée), puis la passe repose `purgeDueAt` à trente jours, et la
+purge supprime ses pièces un mois plus tard. Même défaut sur une
+divergence arbitrée pendant l'avertissement de suspension : le dossier
+repris gardait une purge programmée. Côté inactivité, un dossier déposé ou
+clos pendant la passe repassait `ABANDONNE`.
+
+**Correction.** Les trois écritures passent par `updateMany` conditionné à
+ce qui a été lu. Préavis d'un dépôt : `SOUMIS`, non purgé, sans purge
+annoncée, même `retentionUntil`. Avertissement de suspension : `SUSPENDU`,
+même `suspendedAt`, et la porte de la lecture. Abandon : même `status`,
+non purgé. Devancée, la passe n'écrit rien, notification comprise
+(`programmerLaPurge` : écriture puis notification dans une transaction),
+et ne compte ni préavis ni abandon. Elle ne signale pas d'incident : le
+dossier a simplement changé, la passe suivante le relit.
+
+**Preuves.** `smoke:conservation` : neuf vérifications ajoutées, le geste
+du candidat étant joué par le serveur SMTP local entre l'envoi et
+l'écriture ; quatre rouges avant (purge programmée au 04/02/2029 après
+confirmation, préavis inscrit, pièces purgées, purge de suspension sur un
+dossier `PRET`), soixante vertes après. `tests/passes-sur-l-etat-lu.test.ts`,
+cinq tests, cinq rouges avant, dont une garde de source : aucune des deux
+passes n'écrit `application.update` sur l'identifiant seul. `npm run
+check` : 237 fichiers, 4 583 tests. `smoke:transitions` et `smoke:depot`
+rejouées sans échec. Aucun écran touché ; build et parcours navigateur
+non rejoués localement.
+
+**À ne pas faire.** Revenir à `application.update({ where: { id } })` dans
+ces passes ; inscrire la notification hors de la transaction de l'écriture.
+
+**Reste.** Le courrier part avant l'écriture (une coupure ne doit rien
+laisser derrière elle) : devancé, le candidat reçoit un préavis pour une
+suppression qui n'aura pas lieu ; l'écran, qui lit la base, dit la bonne
+date. La relance d'inactivité (courrier puis notification, sans écriture
+sur le dossier) n'est pas conditionnée : un dossier déposé pendant l'envoi
+garde une notification de relance, sans effet sur son état. Aucune
+migration, aucune donnée réécrite : les purges déjà programmées à tort en
+production, s'il y en a, ne sont pas recherchées par ce lot.
+
 ## S.244 — R-10 : le recalcul de complétude n'écrit que sur l'état lu
 
 **Date** : 24/12/2026. **Demande** : le responsable (« Corriger R-10 »).

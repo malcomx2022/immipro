@@ -3,7 +3,7 @@ import { ETATS_ANNULABLES } from "@/domain/consultants/annulation";
 import { jeton } from "@/server/securite/secret";
 import { fermerToutesLesSessions } from "@/server/securite/session";
 import { journaliser } from "@/server/acces/journal";
-import { purgerSurDemande } from "@/server/jobs/purge";
+import { PORTE_UNE_VERSION_VIVANTE, purgerSurDemande } from "@/server/jobs/purge";
 import { adresseAnonymisee } from "@/domain/comptes/suppression";
 import {
   issueDeLAnnulation,
@@ -121,8 +121,10 @@ export async function acheverLaSuppression(
 ): Promise<BilanSuppression> {
   const bilan = await purgerSurDemande(userId, maintenant);
 
+  // Non purgé, ou daté purgé mais portant encore une version : dans les
+  // deux cas un contenu reste, et le compte garde son propriétaire (S.252).
   const restant = await db.application.count({
-    where: { userId, purgedAt: null },
+    where: { userId, OR: [{ purgedAt: null }, PORTE_UNE_VERSION_VIVANTE] },
   });
   if (restant > 0) {
     // Une pièce n'a pas pu partir. On n'anonymise pas : le compte reste
@@ -237,10 +239,19 @@ export async function acheverLaSuppression(
       continue;
     }
     if (!rendezVous.transactionId) continue;
+    // La décision et sa trace dans la même écriture, avant l'envoi (R-15).
+    const trace = {
+      acteurId: "systeme:suppression",
+      action: "paiement.remboursement" as const,
+      cible: `transaction:${rendezVous.transactionId}`,
+      motif: MOTIF_REMBOURSEMENT_SUPPRESSION,
+    };
+    const reperes = { rendezVous: rendezVous.id, creneau: rendezVous.startsAt.toISOString() };
     const ouverture = await ouvrirUnRemboursement(
       rendezVous.transactionId,
       MOTIF_REMBOURSEMENT_SUPPRESSION,
       maintenant,
+      { ...trace, details: { ...reperes, etape: "decision" } },
     );
     if (!ouverture.ouvert) continue;
 
@@ -268,17 +279,15 @@ export async function acheverLaSuppression(
       () => null,
     );
 
+    // L'issue de l'envoi, sur une seconde ligne : la décision est déjà
+    // tracée avec l'obligation. Un journal indisponible ici ne fait pas
+    // échouer la suppression promise au candidat, mais il se dit.
     await journaliser({
-      acteurId: "systeme:suppression",
-      action: "paiement.remboursement",
-      cible: `transaction:${rendezVous.transactionId}`,
-      motif: MOTIF_REMBOURSEMENT_SUPPRESSION,
-      details: {
-        rendezVous: rendezVous.id,
-        creneau: rendezVous.startsAt.toISOString(),
-        envoi: envoi?.issue ?? "indisponible",
-      },
-    }).catch(() => undefined);
+      ...trace,
+      details: { ...reperes, etape: "envoi", envoi: envoi?.issue ?? "indisponible" },
+    }).catch((e: unknown) =>
+      console.error("[remboursement] issue de l'envoi non journalisée", trace.cible, e),
+    );
   }
 
   await journaliser({

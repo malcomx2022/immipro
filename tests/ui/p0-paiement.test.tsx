@@ -35,7 +35,7 @@ const reponse = (corps: unknown, statut = 200) =>
   } as Response);
 
 const TUNNEL: Tunnel = {
-  dossier: { id: "nl-1", pays: "Pays-Bas", intitule: "Séjour pour études (MVV + VVR)" },
+  dossier: { id: "nl-1", pays: "Pays-Bas", intitule: "Séjour pour études (MVV + VVR)", etat: "ACTIF" },
   devise: "XOF",
   devisesOuvertes: ["XOF", "EUR"],
   paysConnu: true,

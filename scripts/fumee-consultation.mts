@@ -560,11 +560,26 @@ try {
       dette.refundDueAt !== null && dette.refundedAt === null,
       "la dette est ouverte et non réglée : la notification signée fera foi",
     );
-    verifier(
-      (await db.auditLog.count({
+    /*
+      Deux lignes depuis S.249 (R-15) : la décision, écrite avec
+      l'obligation et avant tout envoi, puis l'issue de l'envoi. Une de
+      chaque, jamais deux décisions.
+    */
+    const lignesDe = (etape: string) =>
+      db.auditLog.count({
+        where: {
+          action: "paiement.remboursement",
+          target: `transaction:${transaction.id}`,
+          metadata: { path: ["etape"], equals: etape },
+        },
+      });
+    const toutes = () =>
+      db.auditLog.count({
         where: { action: "paiement.remboursement", target: `transaction:${transaction.id}` },
-      })) === 1,
-      "et le mouvement d'argent porte sa ligne au journal",
+      });
+    verifier(
+      (await lignesDe("decision")) === 1 && (await lignesDe("envoi")) === 1 && (await toutes()) === 2,
+      "et le mouvement d'argent porte sa ligne au journal : la décision, puis l'issue de l'envoi",
     );
 
     // Second appui : rien ne s'ouvre deux fois.
@@ -573,9 +588,7 @@ try {
       .catch((e: unknown) => codeDe(e));
     verifier(second === "etat_incompatible", `un second appui est refusé (${second})`);
     verifier(
-      (await db.auditLog.count({
-        where: { action: "paiement.remboursement", target: `transaction:${transaction.id}` },
-      })) === 1,
+      (await lignesDe("decision")) === 1 && (await toutes()) === 2,
       "et n'ouvre pas un second remboursement",
     );
 

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { appliquerLaCouverture } from "@/server/acces/couverture";
 import { miseEnEtat } from "@/domain/dossiers/etat";
 import { echec } from "@/server/http/echecs";
-import { journaliser } from "@/server/acces/journal";
+import { journaliser, type EcritureAudit } from "@/server/acces/journal";
 import { ecartOuvert, type Resolution } from "@/domain/backoffice/ecart";
 import {
   A_REMBOURSER_A_LA_MAIN,
@@ -36,6 +36,7 @@ import {
 import {
   achatDepuisLeCode,
   codeEnregistre,
+  refusDAchatSurDossier,
   tarifDe,
   type Achat as AchatDuDomaine,
 } from "@/domain/payments/achat";
@@ -406,6 +407,22 @@ export async function ouvrirLeTunnel(
   if (suspension === "conditions") throw echec("paiement_sans_conditions");
   if (suspension === "facturation") throw echec("paiement_sans_facturation");
   if (suspension === "identite") throw echec("facturation_identite_manquante");
+
+  /*
+    R-14 — un dossier déposé ou clôturé n'achète plus d'analyses. Il
+    n'accepte plus de pièce : le pack, la recharge ou le passage à Dossier
+    créditeraient un quota que rien ne peut consommer. Opposé ici, au seul
+    point par où tout paiement s'ouvre, et avant toute écriture — une
+    reprise comprise : un tunnel ouvert avant le dépôt ne se reprend pas
+    après.
+  */
+  const dossier = await db.application.findFirst({
+    where: { id: achat.applicationId, userId },
+    select: { status: true },
+  });
+  if (!dossier) throw echec("introuvable");
+  const refus = refusDAchatSurDossier(achat, dossier.status);
+  if (refus) throw echec("achat_sur_dossier_fige", { corps: refus });
 
   const { transaction, reprise } = await creerOuReprendre(userId, achat, devise);
 
@@ -2025,11 +2042,24 @@ async function crediterLAchat(transaction: Transaction): Promise<IssueDuCredit> 
  * Idempotente : une obligation déjà ouverte n'est pas réécrite. Le premier
  * motif est celui qui a été décidé, et une reprise de job ne doit pas le
  * remplacer par le sien.
+ *
+ * ── La trace tient avec la décision — R-15, S.249 ────────────────────
+ *
+ * `trace` est la ligne de journal de la décision : qui, pourquoi. Elle
+ * s'écrit dans la transaction de l'obligation, donc **avant** que
+ * l'appelant n'envoie quoi que ce soit au fournisseur. La ligne venait
+ * après l'envoi : une base qui lâchait entre les deux laissait une
+ * demande de remboursement partie sans le nom de celui qui l'avait
+ * décidée. Sans trace écrite, pas d'obligation, et donc pas d'envoi.
+ *
+ * L'écriture porte l'état lu (`refundDueAt` nul) : de deux ouvertures
+ * simultanées, une seule écrit son motif et sa ligne.
  */
 export async function ouvrirUnRemboursement(
   transactionId: string,
   motif: string,
   maintenant = new Date(),
+  trace?: EcritureAudit,
 ): Promise<{ ouvert: true; reference: string } | { ouvert: false; raison: string }> {
   const transaction = await db.transaction.findUnique({
     where: { id: transactionId },
@@ -2095,9 +2125,15 @@ export async function ouvrirUnRemboursement(
     refundAmountMinor = suite.suite === "RETRAIT_INTEGRAL" ? suite.montant : null;
   }
 
-  await db.transaction.update({
-    where: { id: transactionId },
-    data: { refundDueAt: maintenant, refundBasis: motif, refundAmountMinor },
+  const ecrite = await db.$transaction(async (tx) => {
+    const { count } = await tx.transaction.updateMany({
+      where: { id: transactionId, refundDueAt: null, refundedAt: null },
+      data: { refundDueAt: maintenant, refundBasis: motif, refundAmountMinor },
+    });
+    if (count !== 1) return false;
+    if (trace) await journaliser(trace, tx);
+    return true;
   });
+  if (!ecrite) return { ouvert: false, raison: "déjà ouverte" };
   return { ouvert: true, reference: transaction.reference };
 }

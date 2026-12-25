@@ -76,8 +76,9 @@ export type Profil = Partial<Record<CleChampProfil, string>>;
  * ineffaçable. Vider un champ est un geste, et il doit partir.
  */
 export interface CorpsDuProfil {
-  prenom: string;
-  nom: string;
+  /** Absents quand le champ « Prénom et nom » n'a pas été touché. */
+  prenom?: string;
+  nom?: string;
   diplome: string;
   langues: Record<string, string>;
 }
@@ -93,9 +94,23 @@ const couperLeNom = (valeur: string): { prenom: string; nom: string } => {
   return { prenom, nom: reste.join(" ") };
 };
 
-export function corpsDuProfil(profil: Profil): CorpsDuProfil {
+/** Le même nom, aux blancs près. */
+const memeNom = (a: string, b: string): boolean =>
+  a.trim().replace(/\s+/gu, " ") === b.trim().replace(/\s+/gu, " ");
+
+/**
+ * `nomLu` est le nom tel que l'écran l'a reçu — S.250. Le champ unique
+ * recolle prénom et nom ; les recouper à chaque enregistrement défaisait
+ * ce que « Mon compte » avait saisi en deux champs : « Jean Marie » et
+ * « Dupont » devenaient « Jean » et « Marie Dupont » au premier
+ * enregistrement d'un diplôme. Un nom que le candidat n'a pas touché ne
+ * part donc pas, et les deux colonnes restent ce qu'elles étaient. Un nom
+ * modifié — vidé compris — part toujours.
+ */
+export function corpsDuProfil(profil: Profil, nomLu?: string): CorpsDuProfil {
+  const intact = nomLu !== undefined && memeNom(profil.nom ?? "", nomLu);
   return {
-    ...couperLeNom(profil.nom ?? ""),
+    ...(intact ? {} : couperLeNom(profil.nom ?? "")),
     diplome: (profil.diplome ?? "").trim(),
     langues: { en: (profil.anglais ?? "").trim() },
   };
@@ -227,7 +242,8 @@ export const PAYS_DE_RESIDENCE: readonly { code: string; libelle: string; indica
   { code: "CA", libelle: "Canada", indicatif: "1" },
 ];
 
-export const paysCouvert = (code: string): boolean => PAYS_DE_RESIDENCE.some((p) => p.code === code);
+export const paysCouvert = (code: string): boolean =>
+  PAYS_DE_RESIDENCE.some((p) => p.code === code);
 
 /** Les indicatifs admis, du plus long au plus court : « +1 » ne masque pas « +123 ». */
 const INDICATIFS = [...new Set(PAYS_DE_RESIDENCE.map((p) => p.indicatif))].sort(
@@ -250,7 +266,10 @@ export type LangueDuCompte = (typeof LANGUES_DU_COMPTE)[number]["code"];
 export const CONSENTEMENTS_REFUSES_AU_MINEUR = ["partenaires"] as const;
 
 /** « Awa Koffi » à partir du prénom et du nom ; vide si les deux le sont. */
-export const nomAfficheParDefaut = (prenom: string | null | undefined, nom: string | null | undefined): string =>
+export const nomAfficheParDefaut = (
+  prenom: string | null | undefined,
+  nom: string | null | undefined,
+): string =>
   [prenom, nom]
     .map((v) => (v ?? "").trim())
     .filter(Boolean)
@@ -262,7 +281,8 @@ export function dateCivile(valeur: string): { annee: number; mois: number; jour:
   if (!m) return null;
   const [annee, mois, jour] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const d = new Date(Date.UTC(annee, mois - 1, jour));
-  if (d.getUTCFullYear() !== annee || d.getUTCMonth() !== mois - 1 || d.getUTCDate() !== jour) return null;
+  if (d.getUTCFullYear() !== annee || d.getUTCMonth() !== mois - 1 || d.getUTCDate() !== jour)
+    return null;
   return { annee, mois, jour };
 }
 
@@ -358,7 +378,8 @@ export interface IdentiteValidee {
   mineur: boolean;
 }
 
-const vide = (v: string): string | null => (v.trim() === "" ? null : v.trim().replace(/\s+/gu, " "));
+const vide = (v: string): string | null =>
+  v.trim() === "" ? null : v.trim().replace(/\s+/gu, " ");
 
 /**
  * Valide la saisie de « Mon compte ». Chaque refus nomme le champ et dit
@@ -384,11 +405,15 @@ export function validerIdentite(
   if (nom && nom.length > BORNES_PRENOM_NOM.max) {
     champs.nom = `Le nom tient en ${BORNES_PRENOM_NOM.max} caractères au plus.`;
   }
-  if (nomAffiche && (nomAffiche.length < BORNES_NOM_AFFICHE.min || nomAffiche.length > BORNES_NOM_AFFICHE.max)) {
+  if (
+    nomAffiche &&
+    (nomAffiche.length < BORNES_NOM_AFFICHE.min || nomAffiche.length > BORNES_NOM_AFFICHE.max)
+  ) {
     champs.nomAffiche = `Le nom affiché tient entre ${BORNES_NOM_AFFICHE.min} et ${BORNES_NOM_AFFICHE.max} caractères. Laisse-le vide pour afficher ton prénom et ton nom.`;
   }
 
-  const telephone = saisie.telephone.trim() === "" ? null : normaliserTelephone(saisie.telephone.trim());
+  const telephone =
+    saisie.telephone.trim() === "" ? null : normaliserTelephone(saisie.telephone.trim());
   if (telephone) {
     const refus = refusDuTelephone(telephone);
     if (refus) champs.telephone = refus;

@@ -91,16 +91,16 @@ confirmer avant correction.
 | R-8 | B-08 « Publier » publie le texte **en base**, pas celui de l'écran : une correction saisie et non enregistrée s'affiche « Publié » sans être en ligne | **Corrigé en S.242** | « Publier » enregistre d'abord ; un enregistrement refusé ne publie rien |
 | R-9 | Un relevé « À jour » fait d'un tiers le « rédacteur » d'un brouillon qu'il n'a pas écrit ; WF-14 § 4 se contourne et le journal nomme le mauvais rédacteur | **Corrigé en S.243** | Le relevé garde le rédacteur d'un brouillon jamais publié et se journalise |
 | R-10 | `recalculerCompletude` réécrit l'état lu sans condition : un dépôt ou une clôture déclarés entre la lecture et l'écriture peuvent être défaits | **Corrigé en S.244** | Écriture conditionnée à l'état lu ; devancé, le recalcul relit |
-| R-11 | Les passes de conservation et d'inactivité écrivent sur une lecture périmée : une purge reste programmée après « l'instruction continue » | Rapporté | Écritures conditionnelles |
-| R-12 | Le journal d'audit lit 200 lignes puis filtre dans le navigateur, sans dire qu'il tronque ; l'export, lui, n'est pas plafonné | Rapporté | Filtrer en base ou afficher le plafond |
-| R-13 | La feuille de divergence affiche « source : référentiel ImmiPro » et la date de création de la ligne, pas la source ni la vérification de la règle (INV-8) | Rapporté | Passer `sourceUrl` et `verifiedAt` |
+| R-11 | Les passes de conservation et d'inactivité écrivent sur une lecture périmée : une purge reste programmée après « l'instruction continue » | **Corrigé en S.245** | Écritures conditionnées à l'état lu ; devancée, la passe n'écrit ni purge ni notification |
+| R-12 | Le journal d'audit lit 200 lignes puis filtre dans le navigateur, sans dire qu'il tronque ; l'export, lui, n'est pas plafonné | **Corrigé en S.246** | Période et catégories lues en base, périmètre compté, étendue dite à l'écran |
+| R-13 | La feuille de divergence affiche « source : référentiel ImmiPro » et la date de création de la ligne, pas la source ni la vérification de la règle (INV-8) | **Corrigé en S.247** | La lecture rend la source officielle et la vérification de la version proposée |
 
 ### 4.2 Avant l'encaissement (J2)
 
 | # | Défaut | État |
 |---|---|---|
-| R-14 | Un paiement s'ouvre sur un dossier figé ou archivé : le candidat paie des analyses qu'il ne peut pas consommer | Rapporté |
-| R-15 | Le remboursement part chez le fournisseur avant sa ligne de journal ; publication de règle, correction d'un contenu en ligne et traces juridiques journalisées hors transaction ou avec échec avalé | Rapporté |
+| R-14 | Un paiement s'ouvre sur un dossier figé ou archivé : le candidat paie des analyses qu'il ne peut pas consommer | **Corrigé en S.248** |
+| R-15 | Le remboursement part chez le fournisseur avant sa ligne de journal ; publication de règle, correction d'un contenu en ligne et traces juridiques journalisées hors transaction ou avec échec avalé | **Corrigé en S.249** (les autres lignes à échec avalé restent, voir le registre) |
 
 ### 4.3 Mineurs
 
@@ -114,6 +114,28 @@ redéposée sur un dossier suspendu déjà purgé (exige douze mois) ; un refus
 de programmation dont le journal échoue interrompt la passe ; en-tête
 public sans retour vers l'espace pour un candidat connecté ; suite de
 reconnexion du récapitulatif de paiement sans `achat`.
+
+**Six corrigés en S.250** (25/12) : l'état de la version à publier, la
+source vidée d'un contenu en ligne, l'écart ancien en B-01, le nom
+redécoupé par `/profil`, le refus de programmation dont le journal échoue,
+la suite de reconnexion du récapitulatif. **Trois restent à décider** : les
+passes qui s'arrêtent au premier échec de base, le dossier suspendu déjà
+purgé, l'en-tête public d'un candidat connecté. Lire le registre, entrée
+S.250.
+
+**Les passes isolées en S.251** (25/12) : purge, péremption et rappels
+traitent les autres dossiers quand l'un échoue, le nomment au bilan, et la
+tâche échoue pour être rejouée. Restent à décider : le dossier suspendu
+déjà purgé, l'en-tête public d'un candidat connecté.
+
+**Le dossier suspendu déjà purgé corrigé en S.252** (25/12) : une
+suppression de compte emporte la pièce redéposée, et le compte n'est
+anonymisé qu'ensuite. Reste à décider : l'en-tête public d'un candidat
+connecté.
+
+**L'en-tête public corrigé en S.253** (25/12) : connecté, « Mon espace »
+remplace « Connexion » et « Créer un compte ». Les neuf mineurs de cette
+section sont traités.
 
 Zones relues **sans défaut confirmé** : gardes de rôle et second facteur
 des 38 routes d'administration ; propriété des routes candidates ;

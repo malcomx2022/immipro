@@ -44,9 +44,25 @@ export const POST = route({
     });
     if (!transaction) throw echec("paiement_introuvable");
 
+    /*
+      La décision et sa trace tiennent ensemble, avant tout envoi — R-15.
+      La ligne venait après l'appel au fournisseur : une base qui lâchait
+      entre les deux laissait une demande partie sans le nom de
+      l'opérateur ni son motif, c'est-à-dire sans ce que K.C exige d'un
+      geste de support. Une obligation refusée n'écrit aucune ligne : le
+      journal ne porte pas un geste qui n'a pas eu lieu.
+    */
+    const trace = {
+      acteurId: acteur!.id,
+      action: "paiement.remboursement" as const,
+      cible: `transaction:${transaction.id}`,
+      motif: corps.motif,
+    };
     const ouverture = await ouvrirUnRemboursement(
       transaction.id,
       `Geste de support — ${corps.motif}`,
+      new Date(),
+      { ...trace, details: { origine: "geste_support", etape: "decision" } },
     );
     if (!ouverture.ouvert) {
       throw echec("etat_incompatible", {
@@ -72,14 +88,11 @@ export const POST = route({
      */
     const envoi = await initierLeRemboursement(ouverture.reference);
 
-    // Journalisé après coup et non avant : une ligne d'audit pour un geste
-    // qui n'a pas eu lieu se relit comme un geste refusé sans trace.
+    // L'issue de l'envoi, sur une seconde ligne : la première dit la
+    // décision, celle-ci dit ce que le fournisseur en a fait.
     await journaliser({
-      acteurId: acteur!.id,
-      action: "paiement.remboursement",
-      cible: `transaction:${transaction.id}`,
-      motif: corps.motif,
-      details: { origine: "geste_support", envoi: envoi.issue },
+      ...trace,
+      details: { origine: "geste_support", etape: "envoi", envoi: envoi.issue },
     });
 
     return { ouvert: true, envoi: envoi.issue };

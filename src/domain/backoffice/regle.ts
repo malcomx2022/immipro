@@ -376,6 +376,30 @@ export function refusDeRelectureEchue(relectureLe: string, aujourdhui: string): 
 }
 
 /**
+ * Une version ne se publie que depuis l'état de brouillon — revue du
+ * 21/12/2026, mineur, S.250.
+ *
+ * `publierLaRegle` ne lisait pas l'état : appelée sur une version déjà en
+ * vigueur, elle réécrivait sa date d'effet et journalisait une seconde
+ * publication ; sur une version archivée, elle la remettait en ligne et
+ * archivait celle qui l'avait remplacée. L'écran n'offre le geste que sur
+ * un brouillon ; la route, elle, acceptait tout identifiant.
+ *
+ * Une fiche dépubliée par échéance est un brouillon (RG-14.1) : elle
+ * reste publiable, après son relevé. Rend le refus, ou `null`.
+ */
+export function refusDePublierCetEtat(etat: string): string | null {
+  if (etat === "DRAFT") return null;
+  if (etat === "PUBLISHED") {
+    return "Cette version est déjà en vigueur : il n'y a rien à publier. Pour la modifier, ouvre la version suivante depuis sa fiche.";
+  }
+  if (etat === "ARCHIVED") {
+    return "Cette version est archivée : elle a été remplacée et ne se republie pas. Ouvre une nouvelle version depuis celle qui est en vigueur.";
+  }
+  return "Cette version n'est pas un brouillon : elle ne se publie pas en l'état. Repars de la fiche de la procédure.";
+}
+
+/**
  * La ligne qu'un enregistrement écrit — ou celle qu'il faut ouvrir.
  *
  * ── L'écran appelait « brouillon » la version en vigueur ────────────

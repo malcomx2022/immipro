@@ -1,3 +1,4 @@
+import { espaceDuCompte } from "@/domain/comptes/suite";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { route } from "@/server/http/route";
@@ -29,6 +30,23 @@ import {
  * Le statut est 401 et non 422 : ce n'est pas une saisie malformée, c'est un
  * refus d'authentification.
  */
+/**
+ * L'espace du compte connecté, ou rien — S.253.
+ *
+ * L'en-tête public la demande après l'affichage : le gabarit public ne lit
+ * pas la session, pour que ses pages servies depuis le cache le restent.
+ * Publique, et muette sur le compte : ni adresse, ni rôle, ni identifiant —
+ * une adresse interne, ou `null` pour un visiteur.
+ */
+export const GET = route({
+  nom: "comptes.session.lecture",
+  acces: "public",
+  limite: "lecture",
+  async traiter({ acteur }) {
+    return { espace: acteur ? espaceDuCompte(acteur.role, acteur.emailVerifie) : null };
+  },
+});
+
 export const POST = route({
   nom: "comptes.connexion",
   acces: "public",

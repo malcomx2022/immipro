@@ -5,6 +5,7 @@ import type { Devise } from "@/domain/payments/pricing";
 import { notFound } from "next/navigation";
 import { Recapitulatif } from "./Recapitulatif";
 import { MonteeRefusee } from "./MonteeRefusee";
+import { AchatFerme } from "../AchatFerme";
 import { offreDeMontee } from "@/server/acces/montee";
 import { formatMontant } from "@/lib/utils";
 import { tunnelDuPaiement } from "@/server/lecture/paiements";
@@ -13,6 +14,8 @@ import { pagesPubliees } from "@/server/juridique/lecture";
 import {
   achatDuParametre,
   ouvrableDepuisLeRecapitulatif,
+  refusDAchatSurDossier,
+  suiteDuRecapitulatif,
   tarifDe,
 } from "@/domain/payments/achat";
 
@@ -54,8 +57,9 @@ export default async function PageRecapitulatif({
   searchParams: Promise<{ dossier?: string; achat?: string; devise?: string }>;
 }) {
   const { dossier, achat: parametre, devise } = await searchParams;
-  const adresse = `/paiement/recapitulatif?dossier=${encodeURIComponent(dossier ?? "")}`;
-  const acteur = await exigerCandidat(dossier ? adresse : "/paiement/recapitulatif");
+  // La suite porte l'achat et la devise : sans eux, la reconnexion ramenait
+  // à une adresse que la page elle-même rend introuvable (S.250).
+  const acteur = await exigerCandidat(suiteDuRecapitulatif({ dossier, achat: parametre, devise }));
   if (!dossier || !parametre) notFound();
 
   const tunnel = await tunnelDuPaiement(dossier, acteur.id).catch(() => null);
@@ -70,6 +74,10 @@ export default async function PageRecapitulatif({
   // aucun rendez-vous, et la notification signée n'aurait rien à
   // confirmer (`ouvrableDepuisLeRecapitulatif`).
   if (!achat || !ouvrableDepuisLeRecapitulatif(achat)) notFound();
+
+  // R-14 : dit avant le récapitulatif, et refusé par l'ouverture du tunnel.
+  const refus = refusDAchatSurDossier(achat, tunnel.dossier.etat);
+  if (refus) return <AchatFerme dossierId={tunnel.dossier.id} message={refus} />;
 
   /*
     Le passage à Dossier (S.88) n'a pas de prix sur la grille : c'est la

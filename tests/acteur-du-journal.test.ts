@@ -203,7 +203,7 @@ describe("la table d'audit garde l'identifiant, pas le libellé", () => {
       return lecture.slice(debut, Math.min(...bornes, lecture.length));
     };
 
-    for (const entree of ["journalDeLaPeriode", "journal"]) {
+    for (const entree of ["journalDeLaPeriode", "journalDeLaVue"]) {
       const corps = declaration(entree);
       expect(corps, entree).toContain("lireLeJournal(");
       expect(corps, entree).not.toContain("db.user.findMany");

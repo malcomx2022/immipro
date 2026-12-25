@@ -132,6 +132,7 @@ export const CONSERVE_DU_CANDIDAT: readonly CodeEchec[] = [
   "paiement_sans_facturation",
   "facturation_identite_manquante",
   "montee_indisponible",
+  "achat_sur_dossier_fige",
   "ouverture_impossible",
   "ouverture_refusee",
   "paiement_introuvable",

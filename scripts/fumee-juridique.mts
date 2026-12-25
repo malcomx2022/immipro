@@ -94,6 +94,25 @@ const ATTESTATION = {
   atteste: true,
 };
 
+/**
+ * Un journal qui refuse une action, le temps d'un scénario — R-15, S.249.
+ * Un déclencheur sur la table du journal lève une erreur pour l'action
+ * nommée : c'est la panne de base entre une écriture et sa trace, rendue
+ * reproductible. `retablir` le retire.
+ */
+const journalEnPanne = async (action: string): Promise<() => Promise<void>> => {
+  await db.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION fumee_journal_en_panne() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'journal en panne (fumee)'; END $$ LANGUAGE plpgsql`,
+  );
+  await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fumee_panne ON "AuditLog"`);
+  await db.$executeRawUnsafe(
+    `CREATE TRIGGER fumee_panne BEFORE INSERT ON "AuditLog" FOR EACH ROW WHEN (NEW.action = '${action}') EXECUTE FUNCTION fumee_journal_en_panne()`,
+  );
+  return async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS fumee_panne ON "AuditLog"`);
+  };
+};
+
 try {
   const admin = await db.user.create({
     data: { email: `fumee-juridique-${process.pid}@exemple.test`, role: "ADMIN" },
@@ -241,6 +260,55 @@ try {
     .then(() => true)
     .catch(() => false);
   verifier(!doublon, "un rang déjà publié ne se réécrit pas");
+
+  /*
+    R-15 (S.249) : un texte juridique et sa trace tiennent ensemble. La
+    ligne venait après la transaction, échec avalé : journal en panne, le
+    texte était publié sans la ligne qui nomme son relecteur, et une
+    variable changeait sans que l'ancienne valeur soit gardée nulle part.
+  */
+  console.log("\nR-15 — un texte juridique sans sa trace n'est pas publié");
+  const rangAvant = (await texteServi("mentions-legales"))?.rang;
+  const validationsAvant = await db.auditLog.count({ where: { action: "juridique.validation" } });
+  const sansValidation = await journalEnPanne("juridique.validation");
+  let validationTombee = false;
+  try {
+    await validerUnTexte("mentions-legales", ATTESTATION, admin.id);
+  } catch {
+    validationTombee = true;
+  } finally {
+    await sansValidation();
+  }
+  verifier(validationTombee, "journal en panne : la validation échoue");
+  verifier(
+    (await texteServi("mentions-legales"))?.rang === rangAvant,
+    "aucune version n'est publiée sans sa ligne de journal",
+  );
+  verifier(
+    (await db.auditLog.count({ where: { action: "juridique.validation" } })) === validationsAvant,
+    "et le journal ne porte aucune validation de plus",
+  );
+
+  const hebergeurAvant = await db.legalVariable.findUnique({ where: { key: "hebergeur" } });
+  const sansVariables = await journalEnPanne("juridique.variables");
+  let variablesTombees = false;
+  try {
+    await enregistrerLesVariables({ hebergeur: "Hébergeur écrit pendant la panne" }, admin.id);
+  } catch {
+    variablesTombees = true;
+  } finally {
+    await sansVariables();
+  }
+  const hebergeurApres = await db.legalVariable.findUnique({ where: { key: "hebergeur" } });
+  verifier(variablesTombees, "journal en panne : l'enregistrement des variables échoue");
+  verifier(
+    hebergeurApres?.value === hebergeurAvant?.value,
+    "la variable garde sa valeur : l'ancienne n'est pas perdue sans trace",
+  );
+  verifier(
+    (await texteServi("mentions-legales"))?.rang === rangAvant,
+    "et aucun texte n'est republié",
+  );
 } catch (erreur) {
   console.error(`\n✗ ${erreur instanceof Error ? erreur.stack : String(erreur)}`);
   echecs.push("exception");

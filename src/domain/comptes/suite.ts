@@ -33,10 +33,21 @@ export const EN_TETE_CHEMIN = "x-immipro-chemin";
 
 const ECRANS_DU_COMPTE = ["/connexion", "/inscription", "/verification", "/mot-de-passe"];
 
-export function suiteInterne(valeur: string | null | undefined): string | null {
+/**
+ * Une adresse de ce site, et rien d'autre — le filtre de `suiteInterne`,
+ * sans l'exclusion des écrans du compte : « Mon espace » d'une adresse non
+ * vérifiée mène à la vérification (S.253).
+ */
+export function cheminInterne(valeur: string | null | undefined): string | null {
   if (!valeur) return null;
   if (!valeur.startsWith("/") || valeur.startsWith("//") || valeur.includes("\\")) return null;
   if (/[\u0000-\u001f]/u.test(valeur)) return null;
+  return valeur;
+}
+
+export function suiteInterne(valeur: string | null | undefined): string | null {
+  if (!cheminInterne(valeur)) return null;
+  if (!valeur) return null;
   const chemin = valeur.split(/[?#]/u)[0]!;
   if (ECRANS_DU_COMPTE.some((e) => chemin === e || chemin.startsWith(`${e}/`))) return null;
   return valeur;
@@ -96,3 +107,11 @@ export function destinationApresConnexion(
   if (retour) return retour;
   return role && estRole(role) && estInterne(role) ? ACCUEIL_INTERNE : ACCUEIL_CANDIDAT;
 }
+
+/**
+ * Où mène « Mon espace » — S.253. La même décision qu'après une connexion
+ * sans suite : le back-office pour un compte interne, le tableau de bord
+ * pour un candidat, la vérification tant que l'adresse n'est pas confirmée.
+ */
+export const espaceDuCompte = (role: string | null | undefined, emailVerifie: boolean): string =>
+  destinationApresConnexion(null, emailVerifie, role);

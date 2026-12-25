@@ -77,6 +77,145 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.253 — l'en-tête public ramène à l'espace — 25/12/2026
+
+Lot demandé par le responsable (« Corriger l'en-tête »), empilé sur S.252
+(#382). Dernier mineur de la revue du 21/12. Connecté, la barre publique
+n'offrait que « Connexion » et « Créer un compte », et « Connexion »
+rouvrait le formulaire. `AccesAuCompte` les remplace par « Mon espace »
+(barre et menu mobile), à l'adresse d'`espaceDuCompte`. Le gabarit public
+ne lit pas la session — ses pages en cache le restent — : l'espace est
+demandé après l'affichage à `GET /api/comptes/session`, publique, qui ne
+rend qu'une adresse interne ou `null`. Ne pas lire le cookie dans le
+gabarit public, ne rien faire rendre d'autre à cette route. Échec ou hors
+ligne : barre du visiteur. Rouge avant : huit tests. Bref affichage des
+accès du visiteur avant la bascule. Non éprouvé en navigateur. Lire le
+registre, entrée S.253.
+
+### S.252 — la suppression de compte emporte la pièce redéposée — 25/12/2026
+
+Lot demandé par le responsable (« Corriger le dossier suspendu déjà
+purgé »), empilé sur S.251 (#382). Un dossier suspendu purgé à douze mois
+reste `SUSPENDU`, daté purgé, et accepte un dépôt (S.78).
+`purgerSurDemande` ne visait que `purgedAt: null` : le compte était
+anonymisé par-dessus la pièce redéposée, fichier resté dans le stockage
+(RG-10.4, INV-5). La demande vise tout dossier portant une version
+vivante (`PORTE_UNE_VERSION_VIVANTE`) et lui retire sa date de purge ;
+`acheverLaSuppression` compte de même ce qui reste. Ne pas se fier à
+`purgedAt` seul pour dire qu'un dossier ne porte plus rien. Le dépôt ne
+retire pas la date : la pièce partirait la nuit suivante sans préavis.
+Rouge avant : trois vérifications de `smoke:conservation`. Comptes déjà
+anonymisés non recherchés. Reste un mineur de S.250 : l'en-tête public.
+Lire le registre, entrée S.252.
+
+### S.251 — purge, péremption et rappels isolent leurs dossiers — 25/12/2026
+
+Lot demandé par le responsable (« Isoler les passes »), empilé sur S.250
+(#382). Une écriture refusée pour un seul dossier arrêtait la passe : les
+dossiers échus suivants gardaient leurs pièces (INV-5), les pièces
+suivantes restaient « conformes », les candidats suivants sans rappel.
+Modèle des passes de conservation : chaque dossier dans son `try`,
+`incidents` nommés au bilan, rien de marqué fait pour le dossier en échec,
+et le worker écrit le bilan puis fait échouer la tâche
+(`jobs/incident.ts`). La péremption déclasse et prévient dans une
+transaction, sur l'état lu. Ne pas remettre de `throw` dans ces boucles,
+ne pas séparer le déclassement de son alerte. Rouge avant : douze
+vérifications de fumée (panne posée par déclencheur). Restes : recalcul
+échoué non rejoué, ligne `piece.purge` à échec avalé. Deux mineurs de
+S.250 restent à décider. Lire le registre, entrée S.251.
+
+### S.250 — mineurs de la revue : six corrigés, trois à décider — 25/12/2026
+
+Lot demandé par le responsable (« Corriger les mineurs »), empilé sur
+S.249 (#382). § 4.3 de la revue du 21/12. Corrigés : `publierLaRegle`
+refuse une version en vigueur ou archivée (`refusDePublierCetEtat`, en
+tête de `controlerLaPublication`) ; B-08 dit quel champ rétablir quand on
+vide la source d'un contenu en ligne (INV-8) ; B-01 lit le dernier relevé
+abouti de chaque source, un « À jour » ferme l'écart ; C-02 n'envoie plus
+un nom intact (`corpsDuProfil(profil, nomLu)`) ; un refus de programmation
+non consigné devient un incident, la passe continue et rien n'est levé
+sans trace ; la reconnexion du récapitulatif garde l'achat
+(`suiteDuRecapitulatif`). Ne pas publier sans lire l'état, ne pas
+redécouper un nom non modifié. Restent à décider : passes qui s'arrêtent
+au premier échec de base, dossier suspendu déjà purgé, en-tête public
+d'un candidat connecté. Rouge avant : douze tests, dix vérifications de
+`smoke:publication`. Non éprouvé en navigateur. Lire le registre, entrée
+S.250.
+
+### S.249 — R-15 : la trace tient avec l'écriture — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-15 »), empilé sur S.248
+(#382). Quatre sites écrivaient puis journalisaient : un remboursement
+partait chez le fournisseur avant sa ligne ; une règle publiée, un
+contenu en ligne, un texte juridique pouvaient rester sans trace.
+`ouvrirUnRemboursement` écrit la `trace` de la décision avec
+l'obligation, sur l'état lu, avant tout envoi ; l'issue de l'envoi a sa
+seconde ligne. `publierLaRegle`, la route des contenus (quatre écritures)
+et les textes juridiques journalisent dans leur transaction. Ne pas
+journaliser ces écritures hors transaction, ne pas envoyer avant la
+ligne de la décision, ne pas avaler l'échec. Rouge avant : huit
+vérifications de fumée (journal mis en panne par déclencheur), huit
+gardes. Restes : d'autres lignes à échec avalé (purge, réconciliation,
+facturation…), non touchées. Non éprouvé en navigateur. Lire le registre,
+entrée S.249.
+
+### S.248 — R-14 : un dossier figé n'achète plus d'analyses — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-14 »), empilé sur S.247
+(#382). Sur un dossier déposé ou clôturé, le tunnel s'ouvrait et le
+candidat payait des analyses inutilisables. `refusDAchatSurDossier`
+(domaine) refuse pack, recharge et montée sur un état figé ;
+`ouvrirLeTunnel` l'oppose avant toute écriture et tout appel au
+fournisseur, reprise comprise (`achat_sur_dossier_fige`) ; $-01 et $-02
+rendent `AchatFerme`. Ne pas ouvrir un paiement d'analyses sans lire
+l'état du dossier. Rouge avant : neuf vérifications de `smoke:tunnel`,
+quinze tests. Restes : consultation non concernée (à trancher), paiement
+confirmé après le dépôt toujours crédité (INV-7), M.C inchangé. Non
+éprouvé en navigateur. Lire le registre, entrée S.248.
+
+### S.247 — R-13 : la divergence porte la source de la règle — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-13 »), empilé sur S.246
+(#382). T-02 affichait « source : référentiel ImmiPro » et la date de
+création de la ligne sous des montants publiés par une autorité (INV-8).
+`divergenceAArbitrer` rend `mention` : l'hôte de `toRule.sourceUrl` et
+`toRule.verifiedAt`, que la page répand. Ne pas écrire de source en dur
+dans un écran, ne pas prendre `createdAt` pour une vérification. Rouge
+avant : deux tests ; une vérification de `smoke:publication`. La version
+suivie par le dossier n'a pas sa mention sur T-02. Non éprouvé en
+navigateur. Lire le registre, entrée S.247.
+
+### S.246 — R-12 : le journal lit sa période en base — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-12 »), empilé sur S.245
+(#382). B-06 recevait les deux cents écritures les plus récentes du
+journal et filtrait période et catégories dans le navigateur : au-delà,
+il comptait « 200 entrées », et une catégorie absente de ces lignes
+s'affichait « il ne s'est rien passé ». `journalDeLaVue` prend sa page
+(`PAGE_JOURNAL`) dans la période et les catégories, et compte le
+périmètre ; l'écran dit son étendue (`mentionDeTroncature`) et demande la
+catégorie à la route dès que la page est partielle. Attente et refus ne
+sont jamais rendus comme une période vide. Pas de « page suivante » :
+écart assumé, l'export porte tout. Ne pas filtrer une catégorie dans le
+navigateur sur une page partielle. Rouge avant : dix tests ; six
+vérifications de `smoke:conservation`. Non éprouvé en navigateur. Lire le
+registre, entrée S.246.
+
+### S.245 — R-11 : les passes n'écrivent que sur l'état lu — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-11 »). Base `740b513` (#380
+fusionnée). Les passes de conservation et d'inactivité lisaient leurs
+dossiers en tête, puis écrivaient sur l'identifiant seul : une purge
+restait programmée, et s'exécutait, après un « l'instruction continue »
+accepté pendant l'envoi du préavis ; un dossier repris gardait la purge de
+sa suspension ; un dossier déposé pendant la passe repassait `ABANDONNE`.
+Les trois écritures portent l'état lu (`updateMany`) ; devancée, la passe
+n'écrit ni purge ni notification. Rouge avant : quatre vérifications de
+`smoke:conservation`, cinq tests. Ne pas revenir à `application.update`
+sur l'identifiant dans ces passes. Reste : le préavis déjà parti annonce
+une suppression annulée, l'écran fait foi ; les purges programmées à tort
+avant ce lot ne sont pas recherchées. Lire le registre, entrée S.245.
+
 ### S.244 — R-10 : le recalcul de complétude n'écrit que sur l'état lu — 24/12/2026
 
 Lot demandé par le responsable (« Corriger R-10 »), empilé sur S.243

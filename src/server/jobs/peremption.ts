@@ -1,3 +1,4 @@
+import { causeDeLIncident } from "./incident";
 import { db } from "@/lib/db";
 import { recalculerCompletude } from "@/server/acces/dossiers";
 import { corpsEchue, TITRE_ECHUE } from "@/domain/dossiers/peremption";
@@ -55,11 +56,11 @@ export interface BilanPeremption {
   dossiers: number;
   /** Dossiers qui ont quitté l'état « prêt à déposer ». */
   redescendus: number;
+  /** Pièces ou dossiers dont l'écriture a échoué, nommés — S.251. */
+  incidents: string[];
 }
 
-export async function declasserLesPiecesEchues(
-  maintenant = new Date(),
-): Promise<BilanPeremption> {
+export async function declasserLesPiecesEchues(maintenant = new Date()): Promise<BilanPeremption> {
   const jour = new Date(
     Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth(), maintenant.getUTCDate()),
   );
@@ -91,33 +92,72 @@ export async function declasserLesPiecesEchues(
     },
   });
 
-  if (echues.length === 0) return { pieces: 0, dossiers: 0, redescendus: 0 };
+  if (echues.length === 0) return { pieces: 0, dossiers: 0, redescendus: 0, incidents: [] };
 
   const etaitPret = new Map(echues.map((d) => [d.applicationId, d.application.status === "PRET"]));
 
+  /*
+    Une pièce à la fois, et chacune d'un seul geste — revue du 21/12/2026,
+    mineur, S.251.
+
+    Le déclassement et son alerte étaient deux écritures, dans une boucle
+    sans garde. L'alerte refusée par la base, la pièce restait `EXPIREE`
+    sans que le candidat en soit prévenu, et la passe suivante ne la
+    retrouvait plus : elle ne lit que les pièces `CONFORME`. Et l'échec
+    arrêtait la passe — les pièces suivantes restaient « conformes », et
+    aucun dossier n'était recalculé, pas même ceux déjà déclassés.
+
+    Les deux écritures tiennent dans une transaction : sans alerte, pas de
+    déclassement, et la passe suivante reprend la pièce. L'écriture porte
+    l'état lu (`CONFORME`) : une pièce remplacée pendant la passe n'est
+    pas déclassée par-dessus son remplacement.
+  */
+  const incidents: string[] = [];
+  const declassees: typeof echues = [];
   for (const document of echues) {
-    await db.document.update({
-      where: { id: document.id },
-      data: { status: "EXPIREE", remedy: "REMPLACER" },
-    });
-    await db.notification.create({
-      data: {
-        userId: document.application.userId,
-        applicationId: document.applicationId,
-        kind: "ECHEANCE",
-        title: TITRE_ECHUE(document.label),
-        body: corpsEchue(
-          document.label,
-          document.expiresAt!.toISOString().slice(0, 10),
-          etaitPret.get(document.applicationId) ?? false,
-        ),
-        dueAt: document.expiresAt,
-      },
-    });
+    try {
+      const ecrite = await db.$transaction(async (tx) => {
+        const { count } = await tx.document.updateMany({
+          where: { id: document.id, status: "CONFORME", expiresAt: document.expiresAt },
+          data: { status: "EXPIREE", remedy: "REMPLACER" },
+        });
+        if (count !== 1) return false;
+        await tx.notification.create({
+          data: {
+            userId: document.application.userId,
+            applicationId: document.applicationId,
+            kind: "ECHEANCE",
+            title: TITRE_ECHUE(document.label),
+            body: corpsEchue(
+              document.label,
+              document.expiresAt!.toISOString().slice(0, 10),
+              etaitPret.get(document.applicationId) ?? false,
+            ),
+            dueAt: document.expiresAt,
+          },
+        });
+        return true;
+      });
+      if (ecrite) declassees.push(document);
+    } catch (erreur) {
+      incidents.push(`pièce ${document.id} : ${causeDeLIncident(erreur)}`);
+    }
   }
 
-  const dossiers = [...new Set(echues.map((d) => d.applicationId))];
-  for (const id of dossiers) await recalculerCompletude(id);
+  /*
+    Seuls les dossiers dont une pièce vient d'être déclassée. Un recalcul
+    qui échoue est nommé et n'empêche pas les suivants ; la pièce, elle,
+    est déjà `EXPIREE`, et l'écran comme le dépôt lisent la péremption du
+    jour sans attendre ce recalcul (C-16, S.188).
+  */
+  const dossiers = [...new Set(declassees.map((d) => d.applicationId))];
+  for (const id of dossiers) {
+    try {
+      await recalculerCompletude(id);
+    } catch (erreur) {
+      incidents.push(`dossier ${id} : ${causeDeLIncident(erreur)}`);
+    }
+  }
 
   /*
     Redescendus : ceux qui étaient « prêts » avant la passe et ne le sont
@@ -131,8 +171,9 @@ export async function declasserLesPiecesEchues(
     : 0;
 
   return {
-    pieces: echues.length,
+    pieces: declassees.length,
     dossiers: dossiers.length,
     redescendus: etaient.length - encorePrets,
+    incidents,
   };
 }

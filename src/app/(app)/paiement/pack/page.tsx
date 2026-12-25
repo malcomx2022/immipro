@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ChoixDuPack } from "./ChoixDuPack";
 import { PasserADossier } from "./PasserADossier";
+import { AchatFerme } from "../AchatFerme";
+import { refusDAchatSurDossier } from "@/domain/payments/achat";
 import { offreDeMontee } from "@/server/acces/montee";
 import { tunnelDuPaiement } from "@/server/lecture/paiements";
 import { exigerCandidat } from "@/server/securite/page";
@@ -40,6 +42,12 @@ export default async function PagePack({
 
   const tunnel = await tunnelDuPaiement(dossier, acteur.id).catch(() => null);
   if (!tunnel) notFound();
+
+  // R-14 : un dossier déposé ou clôturé n'achète plus d'analyses. Dit ici,
+  // avant le choix d'un pack ; l'ouverture du tunnel le refuse aussi.
+  const refus = refusDAchatSurDossier({ type: "recharge" }, tunnel.dossier.etat);
+  if (refus) return <AchatFerme dossierId={tunnel.dossier.id} message={refus} />;
+
   if (tunnel.dejaOuvert) {
     /*
       Un dossier déjà couvert ne rachète pas de pack ici. S'il est couvert

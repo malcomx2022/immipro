@@ -4,13 +4,13 @@ import { echec } from "@/server/http/echecs";
 import { journaliser } from "@/server/acces/journal";
 import { getQueue, JOBS, poster } from "@/lib/queue";
 import { visaRulesSchema, peutEtrePubliee } from "@/domain/rules/schema";
-import { refusDeRelectureEchue, refusDuReferentiel } from "@/domain/backoffice/regle";
-import { jourUtc } from "@/domain/rules/programmation";
 import {
-  comparerLesVersions,
-  relectureExigee,
-  motifDeRelecture,
-} from "@/domain/rules/comparaison";
+  refusDePublierCetEtat,
+  refusDeRelectureEchue,
+  refusDuReferentiel,
+} from "@/domain/backoffice/regle";
+import { jourUtc } from "@/domain/rules/programmation";
+import { comparerLesVersions, relectureExigee, motifDeRelecture } from "@/domain/rules/comparaison";
 
 /**
  * Publication d'une version de règle — WF-14 étape 5, B-02.
@@ -73,6 +73,10 @@ export async function controlerLaPublication(
   publicateur: Publicateur,
   maintenant: Date = new Date(),
 ): Promise<{ veille: VisaRule | null; comparaison: ReturnType<typeof comparerLesVersions> }> {
+  // Avant tout : une version en vigueur ou archivée ne se publie pas (S.250).
+  const etat = refusDePublierCetEtat(regle.status);
+  if (etat !== null) throw echec("etat_incompatible", { corps: etat });
+
   if (!peutEtrePubliee(regle.sourceTier)) {
     throw echec("etat_incompatible", {
       corps:
@@ -166,10 +170,7 @@ export async function controlerLaPublication(
   */
   const comparaison = veille
     ? comparerLesVersions(visaRulesSchema.parse(veille.rules), lu.data)
-    : comparerLesVersions(
-        { ...lu.data, conditions: [], pieces_requises: [] },
-        lu.data,
-      );
+    : comparerLesVersions({ ...lu.data, conditions: [], pieces_requises: [] }, lu.data);
 
   if (relectureExigee(comparaison) && regle.verifiedBy === publicateur.email) {
     throw echec("etat_incompatible", { corps: motifDeRelecture(comparaison) });
@@ -195,19 +196,25 @@ export async function publierLaRegle(
   const { veille, comparaison } = await controlerLaPublication(regle, publicateur, maintenant);
 
   const aujourdhui = new Date();
-  await db.$transaction([
-    ...(veille
-      ? [
-          db.visaRule.update({
-            where: { id: veille.id },
-            // La fin prévue par l'autorité, quand elle existe, reste la
-            // sienne : c'est elle que T-02 annonce au dossier qui conserve
-            // cette version. Sans fin prévue, elle s'arrête aujourd'hui.
-            data: { status: "ARCHIVED" as const, effectiveTo: veille.effectiveTo ?? aujourdhui },
-          }),
-        ]
-      : []),
-    db.visaRule.update({
+  /*
+    La trace tient avec la publication — R-15, S.249. Elle venait après
+    la transaction : une base qui lâchait entre les deux laissait une
+    version en vigueur, sa précédente archivée, et rien au journal de ce
+    que RG-14.4 y cherche — qui a rédigé, qui a publié, quelles
+    bloquantes ont bougé. La route répondait 5xx sur une publication
+    faite, et un nouvel essai ne pouvait plus l'écrire.
+  */
+  await db.$transaction(async (tx) => {
+    if (veille) {
+      await tx.visaRule.update({
+        where: { id: veille.id },
+        // La fin prévue par l'autorité, quand elle existe, reste la
+        // sienne : c'est elle que T-02 annonce au dossier qui conserve
+        // cette version. Sans fin prévue, elle s'arrête aujourd'hui.
+        data: { status: "ARCHIVED" as const, effectiveTo: veille.effectiveTo ?? aujourdhui },
+      });
+    }
+    await tx.visaRule.update({
       where: { id: regle.id },
       data: {
         status: "PUBLISHED" as const,
@@ -231,23 +238,25 @@ export async function publierLaRegle(
         */
         ...(veille ? { divergenceDueAt: aujourdhui } : {}),
       },
-    }),
-  ]);
-
-  await journaliser({
-    acteurId: publicateur.id,
-    action: "regle.publication",
-    cible: `visaRule:${regle.id}`,
-    motif,
-    details: {
-      pays: regle.countryCode,
-      type: regle.visaType,
-      version: regle.version,
-      // La preuve de diligence de RG-14.4 se lit dans le journal : qui a
-      // écrit, qui a publié, et ce qui a bougé parmi les bloquantes.
-      redigeePar: regle.verifiedBy,
-      bloquantesTouchees: comparaison.bloquantesTouchees,
-    },
+    });
+    await journaliser(
+      {
+        acteurId: publicateur.id,
+        action: "regle.publication",
+        cible: `visaRule:${regle.id}`,
+        motif,
+        details: {
+          pays: regle.countryCode,
+          type: regle.visaType,
+          version: regle.version,
+          // La preuve de diligence de RG-14.4 se lit dans le journal : qui a
+          // écrit, qui a publié, et ce qui a bougé parmi les bloquantes.
+          redigeePar: regle.verifiedBy,
+          bloquantesTouchees: comparaison.bloquantesTouchees,
+        },
+      },
+      tx,
+    );
   });
 
   // WF-11 : la divergence est calculée par un job, pas ici. Une

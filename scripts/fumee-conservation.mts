@@ -55,6 +55,12 @@ async function surLAdministration(texte: string): Promise<void> {
    quitte la machine. */
 const recus: string[] = [];
 const differees = new Set<string>();
+/*
+  R-11 (S.245) : ce que le candidat fait **pendant** que son courrier part.
+  La passe lit les dossiers, envoie, puis écrit ; le geste est joué ici,
+  entre l'envoi et l'écriture, une seule fois par adresse.
+*/
+const pendantLaLivraison = new Map<string, () => Promise<unknown>>();
 const smtp = new SMTPServer({
   disabledCommands: ["AUTH", "STARTTLS"],
   authOptional: true,
@@ -66,7 +72,15 @@ const smtp = new SMTPServer({
         return fini(new Error("451 boîte momentanément indisponible"));
       }
       recus.push(...vers);
-      fini();
+      const gestes = vers.flatMap((a) => {
+        const geste = pendantLaLivraison.get(a);
+        pendantLaLivraison.delete(a);
+        return geste ? [geste()] : [];
+      });
+      Promise.all(gestes).then(
+        () => fini(),
+        (e: unknown) => fini(e instanceof Error ? e : new Error(String(e))),
+      );
     });
   },
 });
@@ -383,6 +397,65 @@ try {
     verifier(aRedemander > 0, `les pièces purgées restent demandées (${aRedemander})`);
   }
 
+  console.log("\nS.252 — supprimer son compte emporte la pièce redéposée sur un dossier suspendu déjà purgé");
+  paysCourant = PAYS[0];
+  {
+    const { demanderLaSuppression } = await import("../src/server/acces/suppression");
+    const suspenduLe = new Date("2026-04-30T09:00:00Z");
+    const v1 = await regle(brute.rules);
+    const perdue = CONDITIONS.find((c) => c.bloquant)!;
+    const v2 = await regle({
+      ...(brute.rules as object),
+      conditions: CONDITIONS.filter((c) => c.code !== perdue.code),
+    });
+    const { user, application } = await dossierPret(v1.id, suspenduLe);
+    await propagerLaPublication(v2.id, suspenduLe);
+    await traiterLesSuspensions(decalerDeMois(suspenduLe, 11));
+    const douzeMois = new Date(decalerDeMois(suspenduLe, 12).getTime() + 1000);
+    await purgerLesPiecesEchues(douzeMois);
+    const purge = await etat(application.id);
+    if (purge.status !== "SUSPENDU" || purge.purgedAt === null) {
+      throw new Error(`fixture S.252 : ${purge.status}, purgé ${String(purge.purgedAt)}`);
+    }
+
+    // Le candidat redépose pendant la pause — un texte et un fichier.
+    const document = (await db.document.findFirst({ where: { applicationId: application.id } }))!;
+    const cle = `dossiers/${application.id}/redepose-s252.pdf`;
+    fauxStockage.seau("immipro-documents").set(cle, Buffer.from("%PDF redéposée"));
+    await db.documentVersion.create({
+      data: {
+        documentId: document.id,
+        rank: 2,
+        objectKey: cle,
+        checksum: `somme-s252-${process.pid}`,
+        mimeType: "application/pdf",
+        sizeBytes: 42,
+        scanState: "SAINE",
+        scannedAt: new Date(),
+      },
+    });
+    verifier((await vivantes(application.id)) === 1, "une pièce redéposée vit sur le dossier purgé");
+
+    // Il supprime son compte avant que la passe des suspensions ne repasse.
+    const leLendemain = new Date(douzeMois.getTime() + JOUR);
+    const bilan = await demanderLaSuppression(user.id, leLendemain);
+    const compte = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+    verifier(
+      (await vivantes(application.id)) === 0,
+      `la pièce redéposée est purgée avec le compte (${await vivantes(application.id)} vivante)`,
+    );
+    verifier(!fauxStockage.seau("immipro-documents").has(cle), "son fichier a quitté le stockage");
+    verifier(
+      bilan.anonymise === true && compte.deletedAt !== null,
+      "et alors seulement le compte est anonymisé (RG-10.4)",
+    );
+    const final = await etat(application.id);
+    verifier(
+      final.status === "ARCHIVE" && final.purgedAt?.getTime() === leLendemain.getTime(),
+      `le dossier est archivé, purgé à la date de la demande (${final.status})`,
+    );
+  }
+
   console.log("\nLa garde : un dossier suspendu porte sa date, aucun autre");
   {
     const quelconque = (await db.application.findFirst({ where: { status: "SOUMIS" } }))!;
@@ -432,6 +505,141 @@ try {
       .update({ where: { id: recente.id }, data: { reason: "réécrit" } })
       .then(() => "acceptée", () => "refusée");
     verifier(reecrite === "refusée", `une écriture ne se modifie pas (${reecrite})`);
+  }
+
+  console.log("\nR-11 — une réponse donnée pendant la passe n'est pas écrasée");
+  paysCourant = PAYS[1];
+  {
+    // « L'instruction continue », confirmée pendant que le préavis part.
+    const r = await regle(brute.rules);
+    const deposeLe = new Date("2028-01-31T10:00:00Z");
+    const { application, user } = await dossierPret(r.id, deposeLe);
+    await declarerLeDepot(application, {
+      deposeLe: deposeLe.toISOString().slice(0, 10),
+      maintenant: deposeLe,
+    });
+    await traiterLesDepots(new Date("2028-12-02T10:00:00Z"));
+    const passe = new Date("2029-01-05T10:00:00Z");
+    let confirmee = "non jouée";
+    pendantLaLivraison.set(user.email, async () => {
+      confirmee = await confirmerLInstruction(await etat(application.id), passe).then(
+        (c) => c.jusquAu.toISOString(),
+        (e: unknown) => `refusée (${String(codeDe(e))})`,
+      );
+    });
+    const bilan = await traiterLesDepots(passe);
+    const apres = await etat(application.id);
+    verifier(
+      confirmee === "2029-07-31T00:00:00.000Z",
+      `la confirmation est acceptée pendant l'envoi du préavis (${confirmee})`,
+    );
+    verifier(
+      apres.purgeDueAt === null,
+      `aucune purge ne reste programmée après « l'instruction continue » (${apres.purgeDueAt?.toISOString() ?? "aucune"})`,
+    );
+    verifier(
+      apres.retentionUntil?.toISOString() === "2029-07-31T00:00:00.000Z",
+      "la conservation prolongée reste celle annoncée au candidat",
+    );
+    verifier(
+      (await db.notification.count({
+        where: { applicationId: application.id, kind: "CONSERVATION", createdAt: passe },
+      })) === 0,
+      "et aucun préavis n'est inscrit pour une purge qui n'aura pas lieu",
+    );
+    verifier(bilan.incidents.length === 0, `la passe ne signale aucun incident (${bilan.incidents.join(" ; ")})`);
+    const purge = await purgerLesPiecesEchues(new Date("2029-02-05T10:00:01Z"));
+    verifier(
+      (await vivantes(application.id)) > 0,
+      `les pièces sont toujours là un mois plus tard (${purge.dossiers} dossier(s) purgé(s) ailleurs)`,
+    );
+  }
+  {
+    // Une divergence arbitrée pendant que l'avertissement de suspension part.
+    // Dans le passé réel : l'arbitrage se date à l'horloge du serveur, et
+    // la base refuse une décision antérieure à son alerte.
+    const suspenduLe = new Date("2026-01-15T09:00:00Z");
+    const v1 = await regle(brute.rules);
+    const perdue = CONDITIONS.find((c) => c.bloquant)!;
+    const v2 = await regle({
+      ...(brute.rules as object),
+      conditions: CONDITIONS.filter((c) => c.code !== perdue.code),
+    });
+    const { application, user } = await dossierPret(v1.id, suspenduLe);
+    await propagerLaPublication(v2.id, suspenduLe);
+    const suspendu = await etat(application.id);
+    if (suspendu.status !== "SUSPENDU") throw new Error(`fixture R-11 : ${suspendu.status}`);
+    const divergence = (await db.ruleMigration.findFirst({
+      where: { applicationId: application.id },
+    }))!;
+    pendantLaLivraison.set(user.email, () =>
+      arbitrerLaDivergence(suspendu, divergence.id, "CONSERVER"),
+    );
+    const bilan = await traiterLesSuspensions(decalerDeMois(suspenduLe, 11));
+    const apres = await etat(application.id);
+    verifier(apres.status !== "SUSPENDU", `l'arbitrage rendu pendant l'envoi tient (${apres.status})`);
+    verifier(
+      apres.purgeDueAt === null,
+      `aucune purge de suspension ne reste sur un dossier repris (${apres.purgeDueAt?.toISOString() ?? "aucune"})`,
+    );
+    verifier(bilan.incidents.length === 0, `la passe ne signale aucun incident (${bilan.incidents.join(" ; ")})`);
+  }
+
+  console.log("\nR-12 — le journal d'une période plus longue que la page");
+  {
+    const { journalDeLaVue } = await import("../src/server/lecture/backoffice");
+    const { PAGE_JOURNAL, filtrerAudit, mentionDeTroncature } = await import(
+      "../src/domain/backoffice/audit"
+    );
+    // Une période à elle, loin des horloges simulées plus haut.
+    const periode = { du: "2031-03-01", au: "2031-03-30" };
+    const ligne = (rang: number, action: string, createdAt: Date) => ({
+      id: `r12-${rang}-${process.pid}`,
+      actorId: "fumee",
+      action,
+      target: `r12:${rang}`,
+      reason: "fumée R-12",
+      createdAt,
+    });
+    // Deux paiements en début de période, puis plus d'une page d'écritures
+    // de compte : les paiements ne sont pas dans les lignes les plus récentes.
+    await db.auditLog.createMany({
+      data: [
+        ligne(0, "paiement.rapprochement.manuel", new Date("2031-03-02T09:00:00Z")),
+        ligne(1, "paiement.rapprochement.manuel", new Date("2031-03-02T10:00:00Z")),
+        ...Array.from({ length: PAGE_JOURNAL + 5 }, (_, i) =>
+          ligne(i + 2, "consultant.creation", new Date(Date.UTC(2031, 2, 10, 8, 0, i))),
+        ),
+        // Hors période : ne doit ni se lire ni se compter.
+        ligne(999, "paiement.rapprochement.manuel", new Date("2031-04-15T09:00:00Z")),
+      ],
+    });
+
+    const tout = await journalDeLaVue(periode, []);
+    verifier(
+      tout.ecritures.length === PAGE_JOURNAL && tout.total === PAGE_JOURNAL + 7,
+      `la page porte ${PAGE_JOURNAL} écritures et la période en compte ${PAGE_JOURNAL + 7} (${tout.ecritures.length} / ${tout.total})`,
+    );
+    verifier(
+      mentionDeTroncature(tout.ecritures.length, tout.total) !== null,
+      "l'écran a de quoi dire qu'il ne montre pas tout",
+    );
+    verifier(
+      filtrerAudit(tout.ecritures, periode, ["PAIEMENT"]).length === 0,
+      "les deux paiements ne sont pas dans la page : filtrer dans le navigateur les perdait",
+    );
+    const paiements = await journalDeLaVue(periode, ["PAIEMENT"]);
+    verifier(
+      paiements.total === 2 && paiements.ecritures.every((e) => e.categorie === "PAIEMENT"),
+      `la catégorie demandée à la base rend les deux paiements de la période (${paiements.total})`,
+    );
+    const comptes = await journalDeLaVue(periode, ["COMPTE"]);
+    verifier(
+      comptes.total === PAGE_JOURNAL + 5,
+      `« Comptes » compte les siennes, sans les paiements (${comptes.total})`,
+    );
+    const deux = await journalDeLaVue(periode, ["PAIEMENT", "COMPTE"]);
+    verifier(deux.total === PAGE_JOURNAL + 7, `deux catégories s'additionnent (${deux.total})`);
   }
 } catch (erreur) {
   console.error(erreur);

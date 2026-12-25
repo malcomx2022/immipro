@@ -218,19 +218,17 @@ export async function traiterLesBrouillonsInactifs(
 
       if (suite === "ABANDONNER") {
         const texte = abandonDeBrouillon(destination, PURGE_JOURS);
-        await db.$transaction([
-          db.notification.create({
-            data: {
-              userId: dossier.userId,
-              applicationId: dossier.id,
-              kind: "INACTIVITE",
-              title: texte.titre,
-              body: texte.corps,
-              createdAt: maintenant,
-            },
-          }),
-          db.application.update({
-            where: { id: dossier.id },
+        /*
+          Conditionnelle — R-11, revue du 21/12/2026. Le dossier a été lu
+          en tête de passe : déposé, clôturé ou suspendu depuis, il n'est
+          plus soumis à l'inactivité, et l'écriture sur l'identifiant seul
+          le repassait `ABANDONNE` avec une purge à trente jours. Elle n'a
+          lieu que sur l'état lu ; sinon rien n'est écrit, notification
+          comprise.
+        */
+        const abandonne = await db.$transaction(async (tx) => {
+          const ecrit = await tx.application.updateMany({
+            where: { id: dossier.id, status: dossier.status, purgedAt: null },
             data: {
               ...miseEnEtat("ABANDONNE", dossier, maintenant),
               /*
@@ -242,9 +240,21 @@ export async function traiterLesBrouillonsInactifs(
                 maintenant.getTime() + PURGE_JOURS * 24 * 60 * 60 * 1000,
               ),
             },
-          }),
-        ]);
-        bilan.abandons += 1;
+          });
+          if (ecrit.count !== 1) return false;
+          await tx.notification.create({
+            data: {
+              userId: dossier.userId,
+              applicationId: dossier.id,
+              kind: "INACTIVITE",
+              title: texte.titre,
+              body: texte.corps,
+              createdAt: maintenant,
+            },
+          });
+          return true;
+        });
+        if (abandonne) bilan.abandons += 1;
         continue;
       }
 
