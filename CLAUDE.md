@@ -77,6 +77,18 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.247 — R-13 : la divergence porte la source de la règle — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-13 »), empilé sur S.246
+(#382). T-02 affichait « source : référentiel ImmiPro » et la date de
+création de la ligne sous des montants publiés par une autorité (INV-8).
+`divergenceAArbitrer` rend `mention` : l'hôte de `toRule.sourceUrl` et
+`toRule.verifiedAt`, que la page répand. Ne pas écrire de source en dur
+dans un écran, ne pas prendre `createdAt` pour une vérification. Rouge
+avant : deux tests ; une vérification de `smoke:publication`. La version
+suivie par le dossier n'a pas sa mention sur T-02. Non éprouvé en
+navigateur. Lire le registre, entrée S.247.
+
 ### S.246 — R-12 : le journal lit sa période en base — 25/12/2026
 
 Lot demandé par le responsable (« Corriger R-12 »), empilé sur S.245

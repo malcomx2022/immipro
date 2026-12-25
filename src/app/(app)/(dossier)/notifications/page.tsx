@@ -72,8 +72,10 @@ export default async function PageNotifications() {
         */
         ...(depart ? { depot: dateDeDepot(depart, delai) } : {}),
         detecteeLe: migration.createdAt.toISOString().slice(0, 10),
-        verifieeLe: vue.nouvelle.publieeLe,
-        source: "référentiel ImmiPro",
+        // INV-8, R-13 : la source officielle de la version proposée et sa
+        // date de vérification, pas le nom de la plateforme ni le jour où
+        // la ligne a été écrite.
+        ...vue.mention,
       }))
     : undefined;
 

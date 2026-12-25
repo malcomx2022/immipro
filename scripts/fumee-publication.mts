@@ -836,6 +836,12 @@ try {
       cartes afficheraient « non renseigné » pour toujours.
     */
     const vue = await divergenceAArbitrer(migration.id, user.id);
+    // R-13 (S.247), INV-8 : la mention est celle de la version proposée.
+    verifier(
+      vue.mention.source === new URL(v2.sourceUrl).hostname.replace(/^www\./u, "") &&
+        vue.mention.verifieeLe === v2.verifiedAt.toISOString().slice(0, 10),
+      `l'arbitrage porte la source officielle et la vérification de la version proposée (${JSON.stringify(vue.mention)})`,
+    );
     verifier(
       vue.ancienne.delai?.max === 90 && vue.nouvelle.delai?.max === 150,
       `l'arbitrage reçoit les deux délais (${JSON.stringify([vue.ancienne.delai, vue.nouvelle.delai])})`,

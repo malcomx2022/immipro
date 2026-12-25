@@ -14221,6 +14221,44 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.247 — R-13 : la feuille de divergence porte la source de la version proposée
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-13 »).
+**Base** : empilé sur S.246 (#382). **Rattachement** : T-02, WF-11, INV-8.
+
+**Constat.** La page des alertes passait à la feuille d'arbitrage
+`source: "référentiel ImmiPro"` et `verifieeLe: vue.nouvelle.publieeLe`,
+c'est-à-dire la date de création de la ligne en base. Sous deux montants
+et deux délais publiés par une autorité, le candidat lisait « Information
+vérifiée le [jour d'écriture] — source : référentiel ImmiPro » : ni la
+source officielle, ni le jour où elle a été vérifiée. Les autres écrans
+(P-03, P-04, C-04, T-01) portent l'hôte de `sourceUrl` et `verifiedAt`.
+
+**Correction.** `divergenceAArbitrer` rend `mention` : l'hôte de la source
+de la version **proposée** (`toRule.sourceUrl`) et sa date de vérification
+(`toRule.verifiedAt`). La page la répand telle quelle (`...vue.mention`).
+`publieeLe` reste ce qu'il est, la date d'entrée de la version au
+référentiel, et ne sert plus de date de vérification.
+
+**Preuves.** `tests/divergence-porte-sa-source.test.ts`, deux tests,
+rouges avant : la lecture rend `ind.nl` et la date de vérification,
+distincte de la création ; la page ne nomme plus la plateforme comme
+source. `smoke:publication` sur PostgreSQL réel : une vérification
+ajoutée, 244 vertes. `npm run check` : 239 fichiers, 4 597 tests. Aucun
+composant modifié : `DivergenceReglementaire` et `SourceNote` reçoivent
+les mêmes propriétés. Non éprouvé en navigateur.
+
+**États.** Inchangés : la mention n'existe qu'avec une divergence, et les
+deux colonnes sont obligatoires en base.
+
+**À ne pas faire.** Écrire une source en dur dans un écran ; prendre
+`createdAt` pour une date de vérification.
+
+**Reste.** La mention est celle de la version proposée seule ; la version
+suivie par le dossier a sa propre source, en général la même autorité, et
+elle n'est pas affichée sur T-02. La phrase « Changement détecté le… »
+garde la date de création de la divergence : c'est bien ce qu'elle dit.
+
 ## S.246 — R-12 : le journal d'audit lit sa période en base, et dit ce qu'il ne montre pas
 
 **Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-12 »).

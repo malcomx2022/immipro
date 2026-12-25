@@ -130,6 +130,13 @@ export interface VueDivergence {
   destination: string;
   arbitree: boolean;
   /**
+   * La source officielle de la version proposée et le jour où elle a été
+   * vérifiée — INV-8, R-13. L'écran affichait « référentiel ImmiPro » et
+   * la date de création de la ligne : ni l'une ni l'autre ne dit d'où
+   * vient le montant que le candidat s'apprête à suivre.
+   */
+  mention: { source: string; verifieeLe: string };
+  /**
    * Les pièces obligatoires que la nouvelle version ajoute ou retire,
    * nommées. Elles viennent de la comparaison des deux payloads et non du
    * `diff` stocké : celui-ci ne porte que des codes de référentiel, et un
@@ -177,6 +184,10 @@ export async function divergenceAArbitrer(
     impact: migration.impact,
     destination: edito?.pays ?? migration.toRule.countryCode,
     arbitree: migration.decision !== null,
+    mention: {
+      source: hote(migration.toRule.sourceUrl),
+      verifieeLe: iso(migration.toRule.verifiedAt),
+    },
     pieces: comparerLesVersions(payload(migration.fromRule), payload(migration.toRule))
       .piecesTouchees,
     // Le même filtre qu'à l'ouverture d'un dossier, et que l'arbitrage

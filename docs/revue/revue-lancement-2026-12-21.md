@@ -93,7 +93,7 @@ confirmer avant correction.
 | R-10 | `recalculerCompletude` réécrit l'état lu sans condition : un dépôt ou une clôture déclarés entre la lecture et l'écriture peuvent être défaits | **Corrigé en S.244** | Écriture conditionnée à l'état lu ; devancé, le recalcul relit |
 | R-11 | Les passes de conservation et d'inactivité écrivent sur une lecture périmée : une purge reste programmée après « l'instruction continue » | **Corrigé en S.245** | Écritures conditionnées à l'état lu ; devancée, la passe n'écrit ni purge ni notification |
 | R-12 | Le journal d'audit lit 200 lignes puis filtre dans le navigateur, sans dire qu'il tronque ; l'export, lui, n'est pas plafonné | **Corrigé en S.246** | Période et catégories lues en base, périmètre compté, étendue dite à l'écran |
-| R-13 | La feuille de divergence affiche « source : référentiel ImmiPro » et la date de création de la ligne, pas la source ni la vérification de la règle (INV-8) | Rapporté | Passer `sourceUrl` et `verifiedAt` |
+| R-13 | La feuille de divergence affiche « source : référentiel ImmiPro » et la date de création de la ligne, pas la source ni la vérification de la règle (INV-8) | **Corrigé en S.247** | La lecture rend la source officielle et la vérification de la version proposée |
 
 ### 4.2 Avant l'encaissement (J2)
 
