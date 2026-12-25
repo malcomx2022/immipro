@@ -115,6 +115,14 @@ de programmation dont le journal échoue interrompt la passe ; en-tête
 public sans retour vers l'espace pour un candidat connecté ; suite de
 reconnexion du récapitulatif de paiement sans `achat`.
 
+**Six corrigés en S.250** (25/12) : l'état de la version à publier, la
+source vidée d'un contenu en ligne, l'écart ancien en B-01, le nom
+redécoupé par `/profil`, le refus de programmation dont le journal échoue,
+la suite de reconnexion du récapitulatif. **Trois restent à décider** : les
+passes qui s'arrêtent au premier échec de base, le dossier suspendu déjà
+purgé, l'en-tête public d'un candidat connecté. Lire le registre, entrée
+S.250.
+
 Zones relues **sans défaut confirmé** : gardes de rôle et second facteur
 des 38 routes d'administration ; propriété des routes candidates ;
 signature et idempotence des webhooks ; débit et rendu du quota (INV-6) ;

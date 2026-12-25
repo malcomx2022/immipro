@@ -3078,6 +3078,145 @@ try {
       })) === 1,
       "et le journal porte une publication, une seule",
     );
+
+    /*
+      Les mineurs de la revue du 21/12 (S.250) qui se prouvent en base :
+      l'état de la version à publier, le refus de programmation dont le
+      journal échoue, l'écart ancien en B-01.
+    */
+    console.log("\nS.250 — une version en vigueur ou archivée ne se publie pas");
+    const avantRejeu = await db.visaRule.findUniqueOrThrow({ where: { id: v5.id } });
+    const publicationsJournalisees = () =>
+      db.auditLog.count({
+        where: {
+          action: "regle.publication",
+          target: { in: [`visaRule:${v5.id}`, `visaRule:${v3.id}`] },
+        },
+      });
+    const publicationsAvant = await publicationsJournalisees();
+    let refusEnVigueur = "";
+    try {
+      await publierLaRegle(v5.id, AUTRE, "Seconde publication de la version en vigueur");
+    } catch (erreur) {
+      refusEnVigueur = `${codeDe(erreur)} ${corpsDe(erreur)}`;
+    }
+    verifier(
+      /^etat_incompatible .*déjà en vigueur/u.test(refusEnVigueur),
+      `une version en vigueur est refusée, et le refus le dit (${refusEnVigueur.slice(0, 60)})`,
+    );
+    let refusArchivee = "";
+    try {
+      await publierLaRegle(v3.id, AUTRE, "Republication d'une version archivée");
+    } catch (erreur) {
+      refusArchivee = `${codeDe(erreur)} ${corpsDe(erreur)}`;
+    }
+    verifier(
+      /^etat_incompatible .*archivée/u.test(refusArchivee),
+      `une version archivée est refusée, et le refus le dit (${refusArchivee.slice(0, 60)})`,
+    );
+    const apresRejeu = await db.visaRule.findUniqueOrThrow({ where: { id: v5.id } });
+    const v3Apres = await db.visaRule.findUniqueOrThrow({ where: { id: v3.id } });
+    verifier(
+      apresRejeu.status === "PUBLISHED" &&
+        apresRejeu.publishedAt?.getTime() === avantRejeu.publishedAt?.getTime() &&
+        v3Apres.status === "ARCHIVED",
+      "rien n'a bougé : la version en vigueur le reste, à sa date, l'archivée aussi",
+    );
+    verifier(
+      (await publicationsJournalisees()) === publicationsAvant,
+      "et aucune publication de plus n'est journalisée",
+    );
+
+    console.log("\nS.250 — un refus de programmation non consigné n'interrompt pas la passe");
+    const instantEchu = new Date(minuit.getTime() + 60 * JOUR);
+    const v6 = await db.visaRule.create({
+      data: {
+        ...COUPLE,
+        category: "ETUDES",
+        version: 6,
+        effectiveFrom: new Date("2026-01-01"),
+        rules: RULES as never,
+        sourceUrl: brute.sourceUrl,
+        sourceTier: "OFFICIEL",
+        verifiedAt: new Date(),
+        verifiedBy: REDACTEUR.email,
+        // Échue à l'instant de la passe : le contrôle refusera (RG-14.1).
+        nextReviewAt: new Date(minuit.getTime() + 30 * JOUR),
+        status: "DRAFT",
+        publicationPrevueLe: new Date(minuit.getTime() + 20 * JOUR),
+        publicationPrevueParId: AUTRE.id,
+        publicationPrevueMotif: "Relais programmé, refusé le jour venu",
+      },
+    });
+    const retablirRefus = await journalEnPanne("regle.publication.programmation_refusee");
+    let passeTombee = false;
+    let enPanne: Awaited<ReturnType<typeof publierLesProgrammations>> | null = null;
+    try {
+      enPanne = await publierLesProgrammations(instantEchu);
+    } catch {
+      passeTombee = true;
+    } finally {
+      await retablirRefus();
+    }
+    verifier(!passeTombee, "journal en panne : la passe va à son terme");
+    verifier(
+      enPanne?.incidents.some((i) => i.startsWith(v6.id)) === true &&
+        enPanne.refusees.includes(v6.id) === false,
+      "le refus non consigné est un incident de la passe, pas un refus compté",
+    );
+    verifier(
+      (await db.visaRule.findUniqueOrThrow({ where: { id: v6.id } })).publicationPrevueLe !== null,
+      "et la programmation n'est pas levée sans sa trace",
+    );
+    const repriseRefus = await publierLesProgrammations(instantEchu);
+    const v6Lue = await db.visaRule.findUniqueOrThrow({ where: { id: v6.id } });
+    verifier(
+      repriseRefus.refusees.includes(v6.id) &&
+        v6Lue.publicationPrevueLe === null &&
+        v6Lue.status === "DRAFT",
+      "le journal revenu, la passe suivante lève la programmation",
+    );
+    verifier(
+      (await db.auditLog.count({
+        where: {
+          action: "regle.publication.programmation_refusee",
+          target: `visaRule:${v6.id}`,
+        },
+      })) === 1,
+      "et la consigne, une fois",
+    );
+
+    console.log("\nS.250 — un écart suivi d'un « À jour » ne s'affiche plus en B-01");
+    const veilleurS250 = { id: REDACTEUR.id, email: REDACTEUR.email };
+    const t250 = new Date(minuit.getTime() + 61 * JOUR);
+    const dansLaFile = async (quand: Date) =>
+      (await fichesSuivies(quand)).find((f) => f.id === v5.id);
+    await consignerLeReleve(
+      v5.id, "A_ARBITRER", "Le montant mensuel passe à 4 800 EUR.", veilleurS250, t250,
+    );
+    verifier(
+      (await dansLaFile(t250))?.ecart?.includes("4 800") === true,
+      "l'écart relevé s'affiche sur la fiche",
+    );
+    await consignerLeReleve(
+      v5.id, "PERIME", "La page de la source ne répond pas.", veilleurS250,
+      new Date(t250.getTime() + 60_000),
+    );
+    verifier(
+      (await dansLaFile(new Date(t250.getTime() + 120_000)))?.ecart?.includes("4 800") === true,
+      "une source injoignable ne ferme pas l'écart",
+    );
+    const aJour250 = await consignerLeReleve(
+      v5.id, "A_JOUR", undefined, veilleurS250, new Date(t250.getTime() + 180_000),
+    );
+    // La fiche quitte la file ; elle y revient à l'approche de sa relecture.
+    const retour = new Date(`${aJour250.prochaineLe}T00:00:00Z`);
+    const revenue = await dansLaFile(retour);
+    verifier(revenue !== undefined, "à l'approche de la relecture suivante, la fiche revient dans la file");
+    verifier(
+      revenue?.ecart === undefined,
+      `sans l'écart d'avant le relevé « À jour » (${revenue?.ecart ?? "aucun"})`,
+    );
   }
 
 } catch (erreur) {

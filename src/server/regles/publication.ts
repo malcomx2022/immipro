@@ -4,7 +4,11 @@ import { echec } from "@/server/http/echecs";
 import { journaliser } from "@/server/acces/journal";
 import { getQueue, JOBS, poster } from "@/lib/queue";
 import { visaRulesSchema, peutEtrePubliee } from "@/domain/rules/schema";
-import { refusDeRelectureEchue, refusDuReferentiel } from "@/domain/backoffice/regle";
+import {
+  refusDePublierCetEtat,
+  refusDeRelectureEchue,
+  refusDuReferentiel,
+} from "@/domain/backoffice/regle";
 import { jourUtc } from "@/domain/rules/programmation";
 import { comparerLesVersions, relectureExigee, motifDeRelecture } from "@/domain/rules/comparaison";
 
@@ -69,6 +73,10 @@ export async function controlerLaPublication(
   publicateur: Publicateur,
   maintenant: Date = new Date(),
 ): Promise<{ veille: VisaRule | null; comparaison: ReturnType<typeof comparerLesVersions> }> {
+  // Avant tout : une version en vigueur ou archivée ne se publie pas (S.250).
+  const etat = refusDePublierCetEtat(regle.status);
+  if (etat !== null) throw echec("etat_incompatible", { corps: etat });
+
   if (!peutEtrePubliee(regle.sourceTier)) {
     throw echec("etat_incompatible", {
       corps:

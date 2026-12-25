@@ -206,27 +206,45 @@ export async function publierLesProgrammations(
         poser à nouveau.
       */
       const raison = erreur.echec.corps;
-      await db.visaRule.updateMany({
-        where: { id: regle.id, publicationPrevueLe: regle.publicationPrevueLe },
-        data: {
-          publicationPrevueLe: null,
-          publicationPrevueParId: null,
-          publicationPrevueMotif: null,
-        },
-      });
-      await journaliser({
-        acteurId: parId,
-        action: "regle.publication.programmation_refusee",
-        cible: `visaRule:${regle.id}`,
-        motif: `Publication programmée au ${le} non faite : ${raison}`,
-        details: {
-          pays: regle.countryCode,
-          type: regle.visaType,
-          version: regle.version,
-          motifProgramme: motif,
-        },
-      });
-      bilan.refusees.push(regle.id);
+      /*
+        La levée et sa ligne tiennent ensemble, et leur échec ne sort pas
+        de la boucle — S.250. Un journal qui lâchait ici interrompait la
+        passe : les programmations suivantes n'étaient pas publiées ce
+        jour-là, et celle-ci restait levée sans que rien ne dise pourquoi.
+        En cas d'échec, rien n'est levé : la passe suivante la retrouve.
+      */
+      try {
+        await db.$transaction(async (tx) => {
+          await tx.visaRule.updateMany({
+            where: { id: regle.id, publicationPrevueLe: regle.publicationPrevueLe },
+            data: {
+              publicationPrevueLe: null,
+              publicationPrevueParId: null,
+              publicationPrevueMotif: null,
+            },
+          });
+          await journaliser(
+            {
+              acteurId: parId,
+              action: "regle.publication.programmation_refusee",
+              cible: `visaRule:${regle.id}`,
+              motif: `Publication programmée au ${le} non faite : ${raison}`,
+              details: {
+                pays: regle.countryCode,
+                type: regle.visaType,
+                version: regle.version,
+                motifProgramme: motif,
+              },
+            },
+            tx,
+          );
+        });
+        bilan.refusees.push(regle.id);
+      } catch (panne) {
+        bilan.incidents.push(
+          `${regle.id} : refus non consigné (${panne instanceof Error ? panne.message : String(panne)})`,
+        );
+      }
     }
   }
 

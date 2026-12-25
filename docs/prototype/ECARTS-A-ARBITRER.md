@@ -14221,6 +14221,74 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.250 — mineurs de la revue de lancement : six corrigés, trois à décider
+
+**25/12/2026.** Lot demandé par le responsable (« Corriger les mineurs »),
+empilé sur S.249 (#382). La revue du 21/12, § 4.3, rapportait neuf défauts
+sans effet au lancement. Six sont nets et bornés ; ils sont corrigés ici.
+Trois demandent un choix que le code ne peut pas faire seul.
+
+**Corrigés.**
+
+1. *`publierLaRegle` ne lisait pas l'état de la version.* Appelée par la
+   route sur une version déjà en vigueur, elle réécrivait sa date d'effet
+   et journalisait une seconde publication ; sur une version archivée,
+   elle la remettait en ligne et archivait celle qui l'avait remplacée.
+   `refusDePublierCetEtat` (domaine) est opposé en tête de
+   `controlerLaPublication` — donc aussi à la programmation et à la passe
+   horaire. WF-14 étape 5, RG-14.4.
+2. *Vider la source d'un contenu en ligne rendait une erreur générique.*
+   La contrainte de la base refusait, et l'opérateur ne savait pas quel
+   champ rétablir. Le `PUT` de B-08 refuse avant l'écriture
+   (`publication_refusee`) en nommant la source, la date de vérification,
+   ou les deux, et dit l'autre issue : retirer d'abord le document. INV-8.
+3. *Un écart ancien restait affiché en B-01 après « À jour ».*
+   `fichesSuivies` prenait le dernier relevé portant un écart, quoi qu'il
+   ait suivi. Elle lit le dernier relevé **abouti** de chaque source : un
+   « À jour » ferme l'écart, une source injoignable ne le ferme pas.
+   WF-14 étape 2.
+4. *Enregistrer C-02 redécoupait prénom et nom.* Le champ unique recolle
+   les deux colonnes ; les recouper à chaque enregistrement changeait
+   « Jean Marie » / « Dupont » en « Jean » / « Marie Dupont ».
+   `corpsDuProfil` reçoit le nom lu : intact, il ne part pas, et la route
+   laisse les colonnes. Modifié ou vidé, il part comme avant.
+5. *Un refus de programmation dont le journal échouait interrompait la
+   passe.* La levée et sa ligne tiennent dans une transaction ; leur échec
+   devient un incident du bilan, la passe continue, et la programmation
+   n'est pas levée sans trace — la passe suivante la retrouve. S.227.
+6. *La suite de reconnexion du récapitulatif perdait l'achat.*
+   `suiteDuRecapitulatif` (domaine) porte dossier, achat et devise ; le
+   candidat reconnecté revient à son récapitulatif, plus à une adresse que
+   la page rend introuvable. $-02.
+
+**Non corrigés, à décider.**
+
+- *Purge, péremption et rappels s'arrêtent au premier échec de base.*
+  Isoler chaque dossier demande de dire ce qu'une passe partielle doit
+  rapporter et comment elle alerte l'exploitant ; trois passes, dont celle
+  d'INV-5. Un lot à part, avec ses fumées.
+- *Suppression de compte, et pièce redéposée, sur un dossier suspendu
+  déjà purgé.* Le cas demande douze mois de suspension ; la conduite à
+  tenir (rouvrir une rétention, refuser le dépôt) est une règle de
+  conservation, pas une correction.
+- *En-tête public sans retour vers l'espace pour un candidat connecté.*
+  Lire la session dans l'en-tête public change le rendu de toutes les
+  pages publiques (cache, parcours qui cliquent « Connexion ») : décision
+  de produit. Le lien « Connexion » mène déjà un compte connecté à son
+  espace.
+
+**Preuves.** Rouge avant : douze des quatorze tests de
+`tests/mineurs-revue-lancement.test.ts` ; dix vérifications de
+`smoke:publication` (version en vigueur et archivée republiées, passe
+interrompue). Le scénario B-01 de la fumée n'a pas été vu rouge seul : sur
+le code d'avant, la fumée s'arrête plus tôt ; sa garde de source, elle,
+était rouge. Après : `npm run check` vert (243 fichiers, 4 637 tests),
+`smoke:publication` 262 vérifications, aucune en échec.
+
+**Limites.** Les points 2, 4 et 6 sont tenus par des tests du domaine et
+des gardes de source, pas par un parcours en navigateur. Rien n'est
+éprouvé en navigateur. Aucune migration, aucune donnée réécrite.
+
 ## S.249 — R-15 : la trace tient avec l'écriture qu'elle décrit
 
 **Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-15 »).

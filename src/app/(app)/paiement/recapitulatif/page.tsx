@@ -15,6 +15,7 @@ import {
   achatDuParametre,
   ouvrableDepuisLeRecapitulatif,
   refusDAchatSurDossier,
+  suiteDuRecapitulatif,
   tarifDe,
 } from "@/domain/payments/achat";
 
@@ -56,8 +57,9 @@ export default async function PageRecapitulatif({
   searchParams: Promise<{ dossier?: string; achat?: string; devise?: string }>;
 }) {
   const { dossier, achat: parametre, devise } = await searchParams;
-  const adresse = `/paiement/recapitulatif?dossier=${encodeURIComponent(dossier ?? "")}`;
-  const acteur = await exigerCandidat(dossier ? adresse : "/paiement/recapitulatif");
+  // La suite porte l'achat et la devise : sans eux, la reconnexion ramenait
+  // à une adresse que la page elle-même rend introuvable (S.250).
+  const acteur = await exigerCandidat(suiteDuRecapitulatif({ dossier, achat: parametre, devise }));
   if (!dossier || !parametre) notFound();
 
   const tunnel = await tunnelDuPaiement(dossier, acteur.id).catch(() => null);

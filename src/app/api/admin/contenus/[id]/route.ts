@@ -95,6 +95,21 @@ export const PUT = route({
      */
     if (document.status === "PUBLIE") {
       exigerUnTexteAffichable({ titre: corps.titre, chapeau: corps.chapeau }, lu.data, "enLigne");
+      /*
+        Et il garde sa source et sa date de vérification — INV-8, S.250.
+        Les vider sur un document en ligne butait sur la contrainte de la
+        base, et l'opérateur lisait une erreur générique sans savoir quel
+        champ rétablir. Le refus est dit ici, avec ce qu'il faut faire.
+      */
+      const manque = [
+        ...(corps.source?.trim() ? [] : ["la source"]),
+        ...(corps.verifieeLe ? [] : ["la date de vérification"]),
+      ];
+      if (manque.length > 0) {
+        throw echec("publication_refusee", {
+          corps: `Ce document est en ligne : il garde ${manque.join(" et ")} (INV-8). Renseigne ${manque.length > 1 ? "ces deux champs" : "ce champ"} pour enregistrer la correction, ou retire d'abord le document de la publication.`,
+        });
+      }
     }
 
     /*

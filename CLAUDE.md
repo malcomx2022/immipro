@@ -77,6 +77,24 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.250 — mineurs de la revue : six corrigés, trois à décider — 25/12/2026
+
+Lot demandé par le responsable (« Corriger les mineurs »), empilé sur
+S.249 (#382). § 4.3 de la revue du 21/12. Corrigés : `publierLaRegle`
+refuse une version en vigueur ou archivée (`refusDePublierCetEtat`, en
+tête de `controlerLaPublication`) ; B-08 dit quel champ rétablir quand on
+vide la source d'un contenu en ligne (INV-8) ; B-01 lit le dernier relevé
+abouti de chaque source, un « À jour » ferme l'écart ; C-02 n'envoie plus
+un nom intact (`corpsDuProfil(profil, nomLu)`) ; un refus de programmation
+non consigné devient un incident, la passe continue et rien n'est levé
+sans trace ; la reconnexion du récapitulatif garde l'achat
+(`suiteDuRecapitulatif`). Ne pas publier sans lire l'état, ne pas
+redécouper un nom non modifié. Restent à décider : passes qui s'arrêtent
+au premier échec de base, dossier suspendu déjà purgé, en-tête public
+d'un candidat connecté. Rouge avant : douze tests, dix vérifications de
+`smoke:publication`. Non éprouvé en navigateur. Lire le registre, entrée
+S.250.
+
 ### S.249 — R-15 : la trace tient avec l'écriture — 25/12/2026
 
 Lot demandé par le responsable (« Corriger R-15 »), empilé sur S.248

@@ -301,3 +301,26 @@ export function refusDAchatSurDossier(achat: Achat, etat: EtatStocke): string | 
     ? "Ce dossier est déposé : il n'accepte plus de pièce, donc plus d'analyse. Des analyses achetées maintenant ne pourraient pas servir. Pour une autre démarche, ouvre un nouveau dossier : c'est sur lui que l'achat se fait."
     : "Ce dossier est clôturé : il n'accepte plus de pièce, donc plus d'analyse. Des analyses achetées maintenant ne pourraient pas servir. Pour une autre démarche, ouvre un nouveau dossier : c'est sur lui que l'achat se fait.";
 }
+
+/**
+ * L'adresse où revenir après une reconnexion depuis le récapitulatif —
+ * revue du 21/12/2026, mineur, S.250.
+ *
+ * La suite ne portait que le dossier : le candidat reconnecté arrivait sur
+ * `/paiement/recapitulatif?dossier=…`, que la page rend introuvable faute
+ * d'achat. Elle porte ce que l'adresse d'origine portait, et rien d'autre.
+ */
+export function suiteDuRecapitulatif(parametres: {
+  dossier?: string;
+  achat?: string;
+  devise?: string;
+}): string {
+  const base = "/paiement/recapitulatif";
+  if (!parametres.dossier) return base;
+  const requete = new URLSearchParams({ dossier: parametres.dossier });
+  if (parametres.achat) requete.set("achat", parametres.achat);
+  if (parametres.devise === "EUR" || parametres.devise === "XOF") {
+    requete.set("devise", parametres.devise);
+  }
+  return `${base}?${requete.toString()}`;
+}
