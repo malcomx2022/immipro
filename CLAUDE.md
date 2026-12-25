@@ -77,6 +77,32 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.244 — R-10 : le recalcul de complétude n'écrit que sur l'état lu — 24/12/2026
+
+Lot demandé par le responsable (« Corriger R-10 »), empilé sur S.243
+(#380). `recalculerCompletude` écrivait `status` sur l'identifiant seul :
+arrivé après une déclaration de dépôt ou une clôture, il reposait `PRET`
+ou `ACTIF` sur un dossier figé. L'écriture porte l'état lu
+(`where: { id, status }`) ; devancé, il relit, n'écrit rien sur un dossier
+figé, recalcule sur un état ouvert, trois passes au plus, puis échoue en
+nommant le dossier. Rouge avant : quatre tests, et vingt dépôts défaits
+sur vingt courses de `smoke:transitions`. Ne pas revenir à une écriture
+inconditionnelle de l'état. Reste : deux recalculs croisés peuvent laisser
+un `PRET` périmé jusqu'au suivant. Lire le registre, entrée S.244.
+
+### S.243 — R-9 : un relevé ne change pas le rédacteur d'un brouillon — 22/12/2026
+
+Lot demandé par le responsable (« Corriger R-9 »). Base `25491f3` (#379
+fusionnée). Un relevé « À jour » écrasait `verifiedBy` sur tout brouillon :
+après le relevé d'un collègue, le rédacteur publiait seul son seuil
+(WF-14 § 4 contourné) et le journal nommait le collègue. Sur un brouillon
+jamais publié, le relevé avance les dates mais garde le rédacteur ; il est
+journalisé (`regle.releve-brouillon`). Version en vigueur ou dépubliée par
+échéance : inchangé. Ne pas réécrire `verifiedBy` d'un brouillon jamais
+publié hors de `enregistrerLesTextes`. Rouge avant (deux tests, une
+vérification de `smoke:publication`). Aucune donnée réécrite. Lire le
+registre, entrée S.243.
+
 ### S.242 — R-8 : B-08 publie ce que l'écran montre — 22/12/2026
 
 Lot demandé par le responsable (« Corriger R-8 »), empilé sur S.241

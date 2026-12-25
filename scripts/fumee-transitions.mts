@@ -1540,6 +1540,40 @@ try {
     );
   }
 
+
+  console.log("\nR-10 — un recalcul concurrent ne défait pas un dépôt déclaré");
+  paysCourant = nouveauScenario();
+  {
+    /*
+      S.244. Une pièce régresse (le recalcul veut `PRET` → `ACTIF`) pendant
+      que le candidat déclare son dépôt (`PRET` → `SOUMIS`). Le recalcul
+      écrivait sur l'identifiant seul : arrivé après le dépôt, il reposait
+      `ACTIF` sur un dossier parti à l'autorité. Un dépôt accepté doit
+      rester `SOUMIS`, quel que soit l'ordre d'arrivée.
+    */
+    const r = await regle(brute.rules);
+    const COURSES = 20;
+    let acceptes = 0;
+    let defaits = 0;
+    for (let i = 0; i < COURSES; i += 1) {
+      const { application } = await dossierPret(r.id);
+      const premiere = (await db.document.findFirst({
+        where: { applicationId: application.id, required: true },
+      }))!;
+      await db.document.update({ where: { id: premiere.id }, data: { status: "A_CORRIGER" } });
+      const [depot] = await Promise.allSettled([
+        declarerLeDepot(application, { deposeLe: jourCivil(new Date()) }),
+        recalculerCompletude(application.id),
+        recalculerCompletude(application.id),
+      ]);
+      if (depot.status === "fulfilled") {
+        acceptes += 1;
+        if ((await etat(application.id)).status !== "SOUMIS") defaits += 1;
+      }
+    }
+    verifier(acceptes > 0, `des dépôts sont acceptés pendant un recalcul (${acceptes} sur ${COURSES})`);
+    verifier(defaits === 0, `aucun dépôt accepté n'est défait par le recalcul (${defaits} défaits)`);
+  }
 } catch (erreur) {
   console.error(`\n✗ ${erreur instanceof Error ? erreur.stack : String(erreur)}`);
   echecs.push("exception");

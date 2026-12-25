@@ -57,6 +57,12 @@ export const GET = route({
  * précisément ce qu'un contrôle vient chercher. La ligne n'est écrite que
  * lorsque la republication a lieu : une relecture qui ne change rien à la
  * visibilité n'a rien à consigner.
+ *
+ * **Un brouillon jamais publié garde son rédacteur — R-9, S.243.** Sur lui,
+ * `verifiedBy` est qui a écrit la version, celui que WF-14 § 4 compare au
+ * publicateur : le relevé n'y touche pas. Le champ ne disant plus qui a
+ * relu, ce relevé-là laisse une ligne (`regle.releve-brouillon`) : elle ne
+ * double pas la preuve, elle en tient lieu.
  */
 export const PUT = route({
   nom: "admin.veille.relecture",
