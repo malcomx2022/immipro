@@ -77,6 +77,20 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.248 — R-14 : un dossier figé n'achète plus d'analyses — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-14 »), empilé sur S.247
+(#382). Sur un dossier déposé ou clôturé, le tunnel s'ouvrait et le
+candidat payait des analyses inutilisables. `refusDAchatSurDossier`
+(domaine) refuse pack, recharge et montée sur un état figé ;
+`ouvrirLeTunnel` l'oppose avant toute écriture et tout appel au
+fournisseur, reprise comprise (`achat_sur_dossier_fige`) ; $-01 et $-02
+rendent `AchatFerme`. Ne pas ouvrir un paiement d'analyses sans lire
+l'état du dossier. Rouge avant : neuf vérifications de `smoke:tunnel`,
+quinze tests. Restes : consultation non concernée (à trancher), paiement
+confirmé après le dépôt toujours crédité (INV-7), M.C inchangé. Non
+éprouvé en navigateur. Lire le registre, entrée S.248.
+
 ### S.247 — R-13 : la divergence porte la source de la règle — 25/12/2026
 
 Lot demandé par le responsable (« Corriger R-13 »), empilé sur S.246

@@ -14221,6 +14221,53 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.248 — R-14 : un dossier déposé ou clôturé n'ouvre plus de paiement d'analyses
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-14 »).
+**Base** : empilé sur S.247 (#382). **Rattachement** : WF-05, $-01, $-02,
+INV-3, DOC-11 §2.1.
+
+**Constat.** Ni les écrans du tunnel ni `ouvrirLeTunnel` ne lisaient
+l'état du dossier. Sur un dossier `SOUMIS`, `ISSUE_DECLAREE`, `ABANDONNE`
+ou `ARCHIVE`, le choix du pack et le récapitulatif s'affichaient, la
+transaction se créait et le fournisseur était appelé : le candidat payait
+un pack, une recharge ou un passage à Dossier dont les analyses ne
+pouvaient plus servir, le dossier n'acceptant plus de pièce.
+
+**Correction.** `refusDAchatSurDossier(achat, etat)` (domaine,
+`payments/achat`) : pack, recharge et montée refusés sur un état figé,
+avec la raison — déposé ou clôturé — et la suite possible (ouvrir un
+nouveau dossier). `ouvrirLeTunnel`, seul point par où un paiement s'ouvre,
+l'oppose avant toute écriture et avant tout appel au fournisseur, reprise
+comprise (`achat_sur_dossier_fige`, 409, « Rien n'a été débité »). Les
+pages $-01 et $-02 rendent `AchatFerme` à la place du choix et du
+récapitulatif ; `Tunnel.dossier` porte `etat`.
+
+**Preuves.** `smoke:tunnel` sur PostgreSQL réel, neuf vérifications : les
+quatre états refusés sans transaction ni appel, et un tunnel ouvert avant
+le dépôt qui ne se reprend pas après ; neuf rouges sans la garde, 97
+vertes avec. `tests/achat-sur-dossier-fige.test.ts` (quatorze tests) et
+`tests/ui/achat-ferme.test.tsx` : rouges avant. Le contrat d'échec de
+`api-socle` a exigé la décision sur le nouveau message : inscrit dans
+`CONSERVE_DU_CANDIDAT`. `npm run check` : 241 fichiers, 4 614 tests. Non
+éprouvé en navigateur.
+
+**États.** Refus : écran dédié, raison, « Rien n'a été débité », retour au
+dossier et ouverture d'un nouveau. Vide et chargement : inchangés.
+
+**À ne pas faire.** Ouvrir un paiement d'analyses sans lire l'état du
+dossier ; contourner `ouvrirLeTunnel`.
+
+**Reste.** La consultation n'est pas concernée : elle ne crédite aucune
+analyse (WF-12, phase 3) — à trancher si un rendez-vous doit rester
+possible après une clôture. Un paiement **confirmé** après le dépôt (page
+hébergée ouverte avant, payée après) est toujours crédité : la
+notification signée fait foi (INV-7), et le rembourser est un geste de
+B-04, pas une règle écrite ici. Les liens qui mènent au tunnel depuis un
+dossier figé ne sont pas retirés : ils arrivent sur l'écran de refus. Les
+ventes de ce genre déjà encaissées, s'il y en a, ne sont pas recherchées.
+M.C reste ouvert : l'encaissement réel n'est pas levé par ce lot.
+
 ## S.247 — R-13 : la feuille de divergence porte la source de la version proposée
 
 **Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-13 »).

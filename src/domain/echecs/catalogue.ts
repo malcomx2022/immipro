@@ -77,6 +77,7 @@ export type CodeEchec =
   | "montant_sous_le_minimum"
   | "devise_figee"
   | "montee_indisponible"
+  | "achat_sur_dossier_fige"
   | "creneau_indisponible"
   | "paiement_indisponible"
   | "paiement_sans_conditions"
@@ -330,6 +331,20 @@ export const ECHECS: Record<CodeEchec, Omit<Echec, "code">> = {
     titre: "Le passage à Dossier n'est pas possible sur ce dossier",
     corps: "L'achat Essentiel de ce dossier ne permet pas de payer la différence.",
     conserve: "Rien n'a été débité, et ton dossier garde sa couverture actuelle.",
+    action: "Revenir à mon dossier",
+    ton: "limite",
+  },
+  /**
+   * R-14 — un dossier déposé ou clôturé n'achète plus d'analyses. Le corps
+   * est remplacé par la raison du domaine (`refusDAchatSurDossier`), qui
+   * dit lequel des deux et quoi faire.
+   */
+  achat_sur_dossier_fige: {
+    statut: 409,
+    titre: "Ce dossier n'accepte plus cet achat",
+    corps:
+      "Ce dossier n'accepte plus de pièce, donc plus d'analyse : des analyses achetées maintenant ne pourraient pas servir.",
+    conserve: "Rien n'a été débité, et ce que ton dossier contient reste consultable.",
     action: "Revenir à mon dossier",
     ton: "limite",
   },

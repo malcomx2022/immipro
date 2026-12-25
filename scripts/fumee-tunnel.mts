@@ -403,6 +403,42 @@ try {
     verifier(traces.size === causes.length, `les quatre traces diffèrent (${traces.size})`);
   }
 
+  // ── R-14. Un dossier figé n'achète plus d'analyses ──────────────────
+  console.log("\nUn dossier déposé ou clôturé n'ouvre aucun paiement d'analyses");
+  {
+    for (const etat of ["SOUMIS", "ISSUE_DECLAREE", "ABANDONNE", "ARCHIVE"] as const) {
+      const { userId, applicationId } = await candidat();
+      await db.$executeRaw`UPDATE "Application" SET status = ${etat}::"ApplicationStatus" WHERE id = ${applicationId}`;
+      const ouvreur = ouvreurSimule();
+      let refus = "";
+      try {
+        await ouvrirLeTunnel(userId, ACHAT(applicationId), "EUR", ouvreur);
+      } catch (erreur) {
+        refus = messageDe(erreur);
+      }
+      verifier(refus === "achat_sur_dossier_fige", `${etat} : l'ouverture est refusée (${refus})`);
+      verifier(
+        (await db.transaction.count({ where: { userId } })) === 0 && ouvreur.creations.length === 0,
+        `${etat} : aucune transaction, aucun appel au fournisseur`,
+      );
+    }
+    // Un tunnel ouvert avant le dépôt ne se reprend pas après.
+    const { userId, applicationId } = await candidat();
+    const ouvreur = ouvreurSimule();
+    await ouvrirLeTunnel(userId, ACHAT(applicationId), "EUR", ouvreur);
+    await db.$executeRaw`UPDATE "Application" SET status = 'SOUMIS'::"ApplicationStatus" WHERE id = ${applicationId}`;
+    let reprise = "";
+    try {
+      await ouvrirLeTunnel(userId, ACHAT(applicationId), "EUR", ouvreur);
+    } catch (erreur) {
+      reprise = messageDe(erreur);
+    }
+    verifier(
+      reprise === "achat_sur_dossier_fige" && ouvreur.reprises.length === 0,
+      `un tunnel ouvert avant le dépôt ne se reprend pas après (${reprise})`,
+    );
+  }
+
   // ── 5. Retour navigateur sans webhook ───────────────────────────────
   console.log("\nRetour du navigateur, sans notification");
   {

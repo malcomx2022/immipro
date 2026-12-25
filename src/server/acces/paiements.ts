@@ -36,6 +36,7 @@ import {
 import {
   achatDepuisLeCode,
   codeEnregistre,
+  refusDAchatSurDossier,
   tarifDe,
   type Achat as AchatDuDomaine,
 } from "@/domain/payments/achat";
@@ -406,6 +407,22 @@ export async function ouvrirLeTunnel(
   if (suspension === "conditions") throw echec("paiement_sans_conditions");
   if (suspension === "facturation") throw echec("paiement_sans_facturation");
   if (suspension === "identite") throw echec("facturation_identite_manquante");
+
+  /*
+    R-14 — un dossier déposé ou clôturé n'achète plus d'analyses. Il
+    n'accepte plus de pièce : le pack, la recharge ou le passage à Dossier
+    créditeraient un quota que rien ne peut consommer. Opposé ici, au seul
+    point par où tout paiement s'ouvre, et avant toute écriture — une
+    reprise comprise : un tunnel ouvert avant le dépôt ne se reprend pas
+    après.
+  */
+  const dossier = await db.application.findFirst({
+    where: { id: achat.applicationId, userId },
+    select: { status: true },
+  });
+  if (!dossier) throw echec("introuvable");
+  const refus = refusDAchatSurDossier(achat, dossier.status);
+  if (refus) throw echec("achat_sur_dossier_fige", { corps: refus });
 
   const { transaction, reprise } = await creerOuReprendre(userId, achat, devise);
 
