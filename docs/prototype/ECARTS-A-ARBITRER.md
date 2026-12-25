@@ -14221,6 +14221,61 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.256 — images de base : PostgreSQL, Node et Garage repris de Dependabot
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Reprendre les trois
+PR Dependabot ouvertes »). **Base** : `7daa659` (#383 fusionnée, en
+service). **Rattachement** : M15 (images épinglées par empreinte), S.160
+(aucun tirage anonyme sur Docker Hub), D-30 (Node 24).
+
+**Constat.** Trois propositions restaient ouvertes et rouges : #343
+(PostgreSQL, 05/11), #361 (Node, 19/11), #364 (Garage, 03/12). Aucune
+n'échouait par son contenu. #343 : l'empreinte de la porte
+(`validation.yml`) doit suivre celle du compose, ce que Dependabot ne fait
+pas (`tests/workflows.test.ts`). #361 : photographies, au temps où la
+graine faisait disparaître ses fiches (S.226). #364 : audit des
+dépendances (S.225). Entre-temps leurs empreintes ont vieilli : relevées
+au registre le 25/12, `postgres:16-alpine` et `node:24-alpine` pointent
+des images du 16/12, plus récentes que celles proposées.
+
+**Correction.** Les empreintes du jour, pas celles des propositions :
+
+| Image | Avant | Après |
+|---|---|---|
+| `postgres:16-alpine` (compose **et** porte) | 16.15, image du 17/09 | 16.16, image du 16/12 (`e7642ac3…`) |
+| `node:24-alpine` (quatre étages du Dockerfile) | 24.22.2, image du 28/10 | 24.24.0, image du 16/12 (`deb5d667…`) |
+| `dxflrs/garage` | v2.5.0 | v2.6.0 (`4b5a318f…`, celle de #364) |
+
+Versions lues dans la configuration de chaque image au registre ; le
+miroir de la porte sert les deux empreintes PostgreSQL et Node. Garage
+2.6.0 (24/11) porte deux correctifs de sécurité de l'API S3 (contrôle de
+quota de `CopyObject`, arrêt brutal sur `PostObject`) ; ses notes
+n'annoncent aucune migration.
+
+**Preuves.** `tests/workflows.test.ts` et `tests/image-production.test.ts`
+verts (32 tests) : la porte et le compose portent la même empreinte
+PostgreSQL, chaque étage part de Node 24 épinglé. La porte de la PR joue
+tout le reste sur le PostgreSQL 16.16 et construit l'image.
+
+**Non éprouvé.** Aucune image n'a été tirée ni lancée ici (pas de démon
+Docker dans la session). **Garage 2.6.0 n'est éprouvé par rien** : la
+porte utilise un faux stockage, aucun test ne lance Garage. Sa première
+exécution sera celle du VPS, sur les pièces réelles.
+
+**Effet au déploiement.** `up -d` recrée `postgres` et `minio` : coupure
+brève de la base et du stockage. `deployer.sh` ne sauvegarde la base que
+si une migration attend, et jamais les volumes de Garage ; un retour
+arrière ramènerait Garage 2.5.0 sur des métadonnées écrites par la 2.6.0,
+ce que rien ici ne garantit. Les sauvegardes hors VPS ne sont toujours pas
+éprouvées (F-2, S.207). Avant de fusionner : un instantané du VPS, ou une
+copie des volumes `miniodata` et `miniometa`.
+
+**Restes.** Les propositions #343, #361 et #364 ne sont pas fermées par
+ce lot : Dependabot les ferme ou les remet à jour de lui-même une fois
+`main` avancée. Dependabot ne reporte toujours pas l'empreinte PostgreSQL
+dans la porte : toute proposition suivante échouera de même et se reprend
+à la main.
+
 ## S.255 — `/inscription` suit la règle de la connexion pour un compte connecté
 
 **25/12/2026.** Lot demandé par le responsable (« Aligner /inscription
