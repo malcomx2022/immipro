@@ -7,6 +7,7 @@ import { RevueDesPieces } from "@/app/(admin)/revue/RevueDesPieces";
 import { Utilisateurs } from "@/app/(admin)/utilisateurs/Utilisateurs";
 import { Paiements } from "@/app/(admin)/paiements/Paiements";
 import { Journal } from "@/app/(admin)/journal/Journal";
+import { mentionDeTroncature } from "@/domain/backoffice/audit";
 import { CoutsIa } from "@/app/(admin)/couts-ia/CoutsIa";
 import {
   GARDE_FOUS,
@@ -1458,6 +1459,89 @@ describe("B-06 — Journal d'audit", () => {
     expect(container.textContent).toContain("Aucune écriture entre");
     expect(container.textContent).toContain("ne comble jamais une période vide");
     expect(container.textContent).toContain("L'export d'une période vide reste possible");
+  });
+
+  /**
+   * R-12 (S.246). L'écran recevait les deux cents écritures les plus
+   * récentes et filtrait dans le navigateur : au-delà, il comptait « 200
+   * entrées sur la période », et une catégorie absente de ces deux cents
+   * lignes s'affichait « Aucune écriture… il ne s'est rien passé ».
+   */
+  describe("R-12 — une période plus longue que la page", () => {
+    const partiel = () =>
+      render(
+        <Journal
+          ecritures={ECRITURES_AUDIT}
+          total={1340}
+          periode={{ du: "2026-09-01", au: "2026-09-30" }}
+        />,
+      );
+
+    it("dit ce qu'il affiche et ce que la période compte", () => {
+      const { container } = partiel();
+      expect(container.textContent).toContain(
+        `${(1340).toLocaleString("fr-FR")} entrées sur la période`,
+      );
+      expect(container.textContent).toContain(
+        mentionDeTroncature(ECRITURES_AUDIT.length, 1340),
+      );
+    });
+
+    it("ne dit rien de plus quand tout est à l'écran", () => {
+      const { container } = render(
+        <Journal
+          ecritures={ECRITURES_AUDIT}
+          total={ECRITURES_AUDIT.length}
+          periode={{ du: "2026-09-01", au: "2026-09-30" }}
+        />,
+      );
+      expect(container.textContent).not.toContain("les plus récentes");
+    });
+
+    it("demande la catégorie à la base, et affiche ce qu'elle rend", async () => {
+      appels.length = 0;
+      const ancienne = {
+        ...ECRITURES_AUDIT[0]!,
+        id: "ancienne",
+        categorie: "PAIEMENT" as const,
+        action: "paiement.remboursement",
+        detail: "Remboursement ancien, hors des deux cents lignes",
+        horodatage: "2026-09-02T09:00:00.000Z",
+      };
+      reponse = { ok: true, donnees: { ecritures: [ancienne], total: 1 } };
+      const { container } = partiel();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Paiements", pressed: false }));
+      });
+      reponse = { ok: true };
+      expect(appels.map((a) => a.url)).toEqual([
+        "/api/admin/journal?du=2026-09-01&au=2026-09-30&categorie=PAIEMENT",
+      ]);
+      expect(container.textContent).toContain("Remboursement ancien, hors des deux cents lignes");
+      expect(container.textContent).toContain("1 entrée sur la période");
+      expect(container.textContent).not.toContain("il ne s'est rien passé");
+    });
+
+    it("un échec de lecture n'est jamais rendu comme une période vide", async () => {
+      reponse = { ok: false };
+      const { container } = partiel();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Paiements", pressed: false }));
+      });
+      reponse = { ok: true };
+      expect(container.textContent).toContain("Le serveur a refusé");
+      expect(container.textContent).not.toContain("Aucune écriture");
+      expect(container.textContent).not.toContain("entrées sur la période");
+    });
+
+    it("tout à l'écran : la catégorie se filtre sans rien demander", async () => {
+      appels.length = 0;
+      rendre();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Paiements", pressed: false }));
+      });
+      expect(appels).toHaveLength(0);
+    });
   });
 });
 

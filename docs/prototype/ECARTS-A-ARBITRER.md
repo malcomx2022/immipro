@@ -14221,6 +14221,57 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.246 — R-12 : le journal d'audit lit sa période en base, et dit ce qu'il ne montre pas
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-12 »).
+**Base** : empilé sur S.245 (#382). **Rattachement** : B-06, WF-15,
+RG-15.1.
+
+**Constat.** `journal()` rendait les deux cents écritures les plus
+récentes du journal entier ; l'écran y filtrait la période et les
+catégories dans le navigateur. Au-delà de deux cents écritures sur trente
+jours, l'en-tête comptait « 200 entrées sur la période », rien ne disait
+qu'il en manquait, et une catégorie absente de ces lignes s'affichait
+« Aucune écriture… il ne s'est rien passé » — la phrase que l'écran réserve
+à une absence réelle. L'export, lui, n'était pas plafonné : le fichier et
+l'écran ne disaient pas la même chose de la même période.
+
+**Correction.** `journalDeLaVue(periode, categories)` prend sa page
+(`PAGE_JOURNAL`, deux cents) **dans** la période et les catégories, et
+compte le périmètre entier. La catégorie n'est pas une colonne : elle se
+lit sur les actions, « Comptes » par exclusion des autres puisqu'elle
+recueille les actions non nommées. La route `GET /api/admin/journal`, qui
+n'avait aucun appelant, prend `du`, `au` et `categorie` comme l'export.
+L'écran : en-tête au compte de la base (`compteDEntrees`), mention
+d'étendue quand la page ne porte pas tout (`mentionDeTroncature`, qui
+renvoie à la catégorie et à l'export) ; tant que la page porte toute la
+période, la catégorie se filtre sur place, sinon elle part à la route.
+Attente et refus de lecture sont dits, jamais rendus comme une période
+vide. `journal()` est retirée.
+
+**Preuves.** `tests/journal-au-dela-de-la-page.test.ts` (sept tests) et
+cinq tests d'écran dans `tests/ui/p2-backoffice.test.tsx` : dix rouges
+avant. `smoke:conservation` sur PostgreSQL réel, six vérifications : 207
+écritures sur la période, page de 200, deux paiements anciens absents de
+la page (le filtre du navigateur les perdait) et rendus par la lecture en
+base. Deux gardes existantes suivent le renommage de la lecture
+(`acteur-du-journal`, `exports-csv`), propriété inchangée. `npm run
+check` : 238 fichiers, 4 595 tests. Non éprouvé en navigateur.
+
+**États.** Vide : inchangé, et réservé à une lecture revenue. Chargement :
+« Lecture des écritures de cette catégorie… ». Erreur : `BlocEchec` de la
+route, sans compte ni phrase d'absence.
+
+**À ne pas faire.** Filtrer une catégorie dans le navigateur sur une page
+partielle ; afficher un compte qui ne vient pas de la base quand la page
+est pleine.
+
+**Reste.** Pas de « page suivante » : au-delà de deux cents écritures
+d'une même catégorie, l'écran le dit et renvoie à l'export, écart assumé
+comme pour B-03 (S.235). La période affichée reste fixe, trente jours.
+L'export garde son filtre en mémoire après une lecture sans plafond :
+inchangé par ce lot.
+
 ## S.245 — R-11 : les passes de conservation et d'inactivité n'écrivent que sur l'état lu
 
 **Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-11 »).

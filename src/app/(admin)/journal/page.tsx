@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Journal } from "./Journal";
-import { journal } from "@/server/lecture/backoffice";
+import { journalDeLaVue } from "@/server/lecture/backoffice";
 import { exigerAdmin } from "@/server/securite/page";
 import { jourCivil } from "@/domain/format/fuseau";
 
@@ -20,5 +20,9 @@ export default async function PageJournal() {
   const au = jourCivil(maintenant);
   const du = new Date(maintenant.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-  return <Journal ecritures={await journal()} periode={{ du, au }} />;
+  // R-12 : la page est prise dans la période, et la période est comptée.
+  const periode = { du, au };
+  const vue = await journalDeLaVue(periode, []);
+
+  return <Journal ecritures={vue.ecritures} total={vue.total} periode={periode} />;
 }

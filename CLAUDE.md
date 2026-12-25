@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.246 — R-12 : le journal lit sa période en base — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-12 »), empilé sur S.245
+(#382). B-06 recevait les deux cents écritures les plus récentes du
+journal et filtrait période et catégories dans le navigateur : au-delà,
+il comptait « 200 entrées », et une catégorie absente de ces lignes
+s'affichait « il ne s'est rien passé ». `journalDeLaVue` prend sa page
+(`PAGE_JOURNAL`) dans la période et les catégories, et compte le
+périmètre ; l'écran dit son étendue (`mentionDeTroncature`) et demande la
+catégorie à la route dès que la page est partielle. Attente et refus ne
+sont jamais rendus comme une période vide. Pas de « page suivante » :
+écart assumé, l'export porte tout. Ne pas filtrer une catégorie dans le
+navigateur sur une page partielle. Rouge avant : dix tests ; six
+vérifications de `smoke:conservation`. Non éprouvé en navigateur. Lire le
+registre, entrée S.246.
+
 ### S.245 — R-11 : les passes n'écrivent que sur l'état lu — 25/12/2026
 
 Lot demandé par le responsable (« Corriger R-11 »). Base `740b513` (#380

@@ -525,6 +525,63 @@ try {
     );
     verifier(bilan.incidents.length === 0, `la passe ne signale aucun incident (${bilan.incidents.join(" ; ")})`);
   }
+
+  console.log("\nR-12 — le journal d'une période plus longue que la page");
+  {
+    const { journalDeLaVue } = await import("../src/server/lecture/backoffice");
+    const { PAGE_JOURNAL, filtrerAudit, mentionDeTroncature } = await import(
+      "../src/domain/backoffice/audit"
+    );
+    // Une période à elle, loin des horloges simulées plus haut.
+    const periode = { du: "2031-03-01", au: "2031-03-30" };
+    const ligne = (rang: number, action: string, createdAt: Date) => ({
+      id: `r12-${rang}-${process.pid}`,
+      actorId: "fumee",
+      action,
+      target: `r12:${rang}`,
+      reason: "fumée R-12",
+      createdAt,
+    });
+    // Deux paiements en début de période, puis plus d'une page d'écritures
+    // de compte : les paiements ne sont pas dans les lignes les plus récentes.
+    await db.auditLog.createMany({
+      data: [
+        ligne(0, "paiement.rapprochement.manuel", new Date("2031-03-02T09:00:00Z")),
+        ligne(1, "paiement.rapprochement.manuel", new Date("2031-03-02T10:00:00Z")),
+        ...Array.from({ length: PAGE_JOURNAL + 5 }, (_, i) =>
+          ligne(i + 2, "consultant.creation", new Date(Date.UTC(2031, 2, 10, 8, 0, i))),
+        ),
+        // Hors période : ne doit ni se lire ni se compter.
+        ligne(999, "paiement.rapprochement.manuel", new Date("2031-04-15T09:00:00Z")),
+      ],
+    });
+
+    const tout = await journalDeLaVue(periode, []);
+    verifier(
+      tout.ecritures.length === PAGE_JOURNAL && tout.total === PAGE_JOURNAL + 7,
+      `la page porte ${PAGE_JOURNAL} écritures et la période en compte ${PAGE_JOURNAL + 7} (${tout.ecritures.length} / ${tout.total})`,
+    );
+    verifier(
+      mentionDeTroncature(tout.ecritures.length, tout.total) !== null,
+      "l'écran a de quoi dire qu'il ne montre pas tout",
+    );
+    verifier(
+      filtrerAudit(tout.ecritures, periode, ["PAIEMENT"]).length === 0,
+      "les deux paiements ne sont pas dans la page : filtrer dans le navigateur les perdait",
+    );
+    const paiements = await journalDeLaVue(periode, ["PAIEMENT"]);
+    verifier(
+      paiements.total === 2 && paiements.ecritures.every((e) => e.categorie === "PAIEMENT"),
+      `la catégorie demandée à la base rend les deux paiements de la période (${paiements.total})`,
+    );
+    const comptes = await journalDeLaVue(periode, ["COMPTE"]);
+    verifier(
+      comptes.total === PAGE_JOURNAL + 5,
+      `« Comptes » compte les siennes, sans les paiements (${comptes.total})`,
+    );
+    const deux = await journalDeLaVue(periode, ["PAIEMENT", "COMPTE"]);
+    verifier(deux.total === PAGE_JOURNAL + 7, `deux catégories s'additionnent (${deux.total})`);
+  }
 } catch (erreur) {
   console.error(erreur);
   echecs.push(String(erreur));

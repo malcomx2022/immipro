@@ -132,6 +132,39 @@ export function diagnostiquerPeriode(
   };
 }
 
+/**
+ * Ce que l'écran charge d'une période — R-12, revue du 21/12/2026.
+ *
+ * Deux cents lignes remplissent un tableau. Mais elles étaient les deux
+ * cents plus récentes **du journal**, filtrées ensuite dans le navigateur :
+ * au-delà, l'écran comptait « 200 entrées sur la période », et une
+ * catégorie absente de ces lignes s'affichait « il ne s'est rien passé ».
+ * La période et la catégorie se lisent désormais en base ; la page reste
+ * bornée, et l'écran dit quand elle ne porte pas tout.
+ */
+export const PAGE_JOURNAL = 200;
+
+/** La page chargée, et le nombre d'écritures que son périmètre compte. */
+export interface VueDuJournal {
+  ecritures: EcritureAudit[];
+  total: number;
+}
+
+const enNombre = (n: number) => n.toLocaleString("fr-FR");
+
+/** « 1 entrée », « 1 340 entrées » : le compte de l'en-tête. */
+export const compteDEntrees = (total: number): string =>
+  `${enNombre(total)} ${total > 1 ? "entrées" : "entrée"} sur la période`;
+
+/**
+ * Ce que l'écran dit de sa propre étendue. `null` quand tout est affiché :
+ * il n'y a alors rien à préciser.
+ */
+export function mentionDeTroncature(affichees: number, total: number): string | null {
+  if (total <= affichees) return null;
+  return `Ce tableau porte les ${enNombre(affichees)} écritures les plus récentes, sur ${enNombre(total)} dans ce périmètre. Pour atteindre les plus anciennes, resserre par catégorie, ou exporte la période : le fichier les porte toutes.`;
+}
+
 export const MENTION_EXPORT_VIDE =
   "L'export d'une période vide reste possible : il produit un fichier attestant l'absence d'écriture.";
 

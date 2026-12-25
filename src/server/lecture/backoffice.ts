@@ -32,7 +32,12 @@ import {
   type StatutCompte,
 } from "@/domain/backoffice/comptes";
 import type { Paiement, EtatOperateur, EtatRapprochement } from "@/domain/backoffice/reconciliation";
-import type { EcritureAudit, CategorieAudit } from "@/domain/backoffice/audit";
+import {
+  PAGE_JOURNAL,
+  type CategorieAudit,
+  type EcritureAudit,
+  type VueDuJournal,
+} from "@/domain/backoffice/audit";
 import type { PieceEnEchec } from "@/domain/backoffice/revue";
 import type { ConsultantAdministre } from "@/domain/backoffice/consultants";
 import { aReconcilier, DELAI_RECONCILIATION_MINUTES } from "@/server/paiement/cycle";
@@ -824,7 +829,7 @@ const CATEGORIE: Record<string, CategorieAudit> = {
 /**
  * Les écritures d'une période, sans plafond.
  *
- * `journal()` en prend deux cents : c'est une lecture d'écran, et deux
+ * `journalDeLaVue()` en prend deux cents : c'est une lecture d'écran, et deux
  * cents lignes remplissent un tableau. Un export n'a pas le même droit —
  * tronqué en silence, il serait une attestation fausse, et c'est
  * exactement ce qu'un contrôle vient chercher. Les bornes sont incluses,
@@ -851,15 +856,52 @@ export async function journalDeLaPeriode(periode: {
   });
 }
 
-/** Deux cents lignes remplissent un tableau : c'est une lecture d'écran. */
-export async function journal(filtre?: CategorieAudit): Promise<EcritureAudit[]> {
-  const lignes = await lireLeJournal(200);
-  return lignes.filter((e) => (filtre ? e.categorie === filtre : true));
+/**
+ * Les actions que des catégories recouvrent, en condition de requête.
+ *
+ * La catégorie n'est pas une colonne : elle se déduit de l'action, et
+ * « Comptes » recueille toute action que la table ne nomme pas. Cochée,
+ * elle se lit donc par exclusion des autres ; sinon par inclusion.
+ */
+function actionsDesCategories(
+  categories: readonly CategorieAudit[],
+): { action?: { in: string[] } | { notIn: string[] } } {
+  if (categories.length === 0) return {};
+  const nommees = (garder: (c: CategorieAudit) => boolean) =>
+    Object.entries(CATEGORIE)
+      .filter(([, categorie]) => garder(categorie))
+      .map(([action]) => action);
+  return categories.includes("COMPTE")
+    ? { action: { notIn: nommees((c) => !categories.includes(c)) } }
+    : { action: { in: nommees((c) => categories.includes(c)) } };
+}
+
+/**
+ * La lecture d'écran — B-06, R-12.
+ *
+ * La page (`PAGE_JOURNAL`) est prise **dans** la période et les catégories
+ * demandées, et le périmètre est compté en entier : l'écran sait ce qu'il
+ * ne montre pas. Les deux cents lignes étaient auparavant les plus
+ * récentes du journal, filtrées dans le navigateur.
+ */
+export async function journalDeLaVue(
+  periode: { du: string; au: string },
+  categories: readonly CategorieAudit[],
+): Promise<VueDuJournal> {
+  const where = {
+    createdAt: bornesDesJoursCivils(periode.du, periode.au),
+    ...actionsDesCategories(categories),
+  };
+  const [ecritures, total] = await Promise.all([
+    lireLeJournal(PAGE_JOURNAL, where),
+    db.auditLog.count({ where }),
+  ]);
+  return { ecritures, total };
 }
 
 async function lireLeJournal(
   plafond: Plafond,
-  where?: { createdAt: { gte: Date; lt: Date } },
+  where?: Prisma.AuditLogWhereInput,
 ): Promise<EcritureAudit[]> {
   const lignes = await db.auditLog.findMany({
     where,

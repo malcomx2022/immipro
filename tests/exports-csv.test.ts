@@ -19,6 +19,7 @@ import {
   ATTESTATION_ABSENCE,
   COLONNES_AUDIT,
   MENTION_EXPORT_VIDE,
+  PAGE_JOURNAL,
   exportDuJournal,
   nomDeLExport,
   type EcritureAudit,
@@ -351,7 +352,10 @@ describe("un export n'est jamais plafonné", () => {
   });
 
   it("la lecture d'écran garde son plafond, elle", () => {
-    expect(declaration("journal")).toContain("lireLeJournal(200)");
+    // R-12 (S.246) : la lecture d'écran s'appelle `journalDeLaVue`, et son
+    // plafond est nommé dans le domaine. La propriété gardée est la même.
+    expect(declaration("journalDeLaVue")).toContain("lireLeJournal(PAGE_JOURNAL,");
+    expect(PAGE_JOURNAL).toBe(200);
   });
 
   it("le plafond ne peut pas être omis", () => {
