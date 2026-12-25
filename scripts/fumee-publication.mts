@@ -224,6 +224,26 @@ const corpsDe = (erreur: unknown): string => {
  * nommée : c'est la panne de base entre une écriture et sa trace, rendue
  * reproductible. `retablir` le retire.
  */
+/**
+ * Une panne de base sur les lignes d'un seul dossier, le temps d'un
+ * scénario — S.251. Rend de quoi la lever.
+ */
+const panneEnBase = async (
+  table: string,
+  moment: "INSERT" | "UPDATE",
+  condition: string,
+): Promise<() => Promise<void>> => {
+  await db.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION fumee_panne_s251() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'panne de base (fumee)'; END $$ LANGUAGE plpgsql`,
+  );
+  await db.$executeRawUnsafe(
+    `CREATE TRIGGER fumee_s251 BEFORE ${moment} ON "${table}" FOR EACH ROW WHEN (${condition}) EXECUTE FUNCTION fumee_panne_s251()`,
+  );
+  return async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER fumee_s251 ON "${table}"`);
+  };
+};
+
 const journalEnPanne = async (action: string): Promise<() => Promise<void>> => {
   await db.$executeRawUnsafe(
     `CREATE OR REPLACE FUNCTION fumee_journal_en_panne() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'journal en panne (fumee)'; END $$ LANGUAGE plpgsql`,
@@ -1633,6 +1653,73 @@ try {
     verifier(
       bilan.pieces === 1,
       `et le bilan ne la compte pas (${JSON.stringify(bilan)})`,
+    );
+
+    /*
+      S.251 — une pièce dont l'alerte échoue n'arrête pas la passe, et
+      n'est pas déclassée sans que le candidat soit prévenu.
+    */
+    console.log("\nS.251 — une alerte refusée n'arrête pas la péremption des autres pièces");
+    const pieceEchue = async (suffixe: string) => {
+      const user = await db.user.create({
+        data: { email: `fumee-perem-${suffixe}-${process.pid}@exemple.test`, role: "CANDIDAT" },
+      });
+      const dossier = await db.application.create({
+        data: { userId: user.id, visaRuleId: v1.id, status: "ACTIF" },
+      });
+      const document = await db.document.create({
+        data: {
+          applicationId: dossier.id,
+          code: "passeport",
+          label: "Passeport",
+          family: "OBLIGATOIRE",
+          required: true,
+          status: "CONFORME",
+          expiresAt: new Date(MAINTENANT.getTime() - 3 * 86400000),
+        },
+      });
+      return { user, dossier, document };
+    };
+    // Le premier lu est celui qui échoue : avant, la passe levait sur lui.
+    const enPanne = await pieceEchue("panne");
+    const saine = await pieceEchue("saine");
+    const lever = await panneEnBase(
+      "Notification",
+      "INSERT",
+      `NEW."applicationId" = '${enPanne.dossier.id}'`,
+    );
+    let tombee = false;
+    let partiel: Awaited<ReturnType<typeof declasserLesPiecesEchues>> | null = null;
+    try {
+      partiel = await declasserLesPiecesEchues(MAINTENANT);
+    } catch {
+      tombee = true;
+    } finally {
+      await lever();
+    }
+    verifier(!tombee, "la passe va à son terme");
+    verifier(
+      partiel?.incidents.length === 1 && partiel.incidents[0]!.includes(enPanne.document.id),
+      `la pièce en échec est nommée au bilan (${JSON.stringify(partiel?.incidents)})`,
+    );
+    verifier(
+      (await db.document.findUniqueOrThrow({ where: { id: saine.document.id } })).status ===
+        "EXPIREE" && (await db.notification.count({ where: { userId: saine.user.id } })) === 1,
+      "l'autre pièce est déclassée, et son candidat prévenu",
+    );
+    verifier(
+      (await db.document.findUniqueOrThrow({ where: { id: enPanne.document.id } })).status ===
+        "CONFORME",
+      "la pièce dont l'alerte a échoué n'est pas déclassée en silence",
+    );
+    const reprisePerem = await declasserLesPiecesEchues(MAINTENANT);
+    verifier(
+      reprisePerem.incidents.length === 0 &&
+        reprisePerem.pieces === 1 &&
+        (await db.document.findUniqueOrThrow({ where: { id: enPanne.document.id } })).status ===
+          "EXPIREE" &&
+        (await db.notification.count({ where: { userId: enPanne.user.id } })) === 1,
+      `la passe suivante la déclasse et prévient (${JSON.stringify(reprisePerem)})`,
     );
   }
 

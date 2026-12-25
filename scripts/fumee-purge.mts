@@ -194,6 +194,26 @@ const HIER = new Date(Date.now() - 24 * 3_600_000);
 let rang = 0;
 
 /** Un dossier échu, avec une pièce déposée, son analyse et son entretien. */
+/**
+ * Une panne de base sur les lignes d'un seul dossier, le temps d'un
+ * scénario — S.251. Rend de quoi la lever.
+ */
+const panneEnBase = async (
+  table: string,
+  moment: "INSERT" | "UPDATE",
+  condition: string,
+): Promise<() => Promise<void>> => {
+  await db.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION fumee_panne_s251() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'panne de base (fumee)'; END $$ LANGUAGE plpgsql`,
+  );
+  await db.$executeRawUnsafe(
+    `CREATE TRIGGER fumee_s251 BEFORE ${moment} ON "${table}" FOR EACH ROW WHEN (${condition}) EXECUTE FUNCTION fumee_panne_s251()`,
+  );
+  return async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER fumee_s251 ON "${table}"`);
+  };
+};
+
 async function dossierEchu(nombreDePieces = 1) {
   rang += 1;
   const user = await db.user.create({
@@ -1172,6 +1192,56 @@ try {
       where: { target: `application:${ressuscite.application.id}`, action: "piece.purge" },
     });
     verifier(trace?.actorId === "console:Opérateur de fumée", `l'opérateur en est l'auteur au journal (${trace?.actorId})`);
+  }
+
+  console.log("\nS.251 — un dossier que la base refuse n'arrête pas la purge des autres (INV-5)");
+  {
+    refuserLesSuppressions = false;
+    // Le premier lu est celui qui échoue : avant, la passe levait sur lui.
+    const enPanne = await dossierEchu(1);
+    const sain = await dossierEchu(1);
+    const lever = await panneEnBase(
+      "Application",
+      "UPDATE",
+      `NEW.id = '${enPanne.application.id}' AND NEW."purgedAt" IS NOT NULL`,
+    );
+    let tombee = false;
+    let passe: Awaited<ReturnType<typeof passeDeRetention>> = null;
+    try {
+      passe = await passeDeRetention();
+    } catch {
+      tombee = true;
+    } finally {
+      await lever();
+    }
+    verifier(!tombee, "la passe de rétention va à son terme");
+    verifier(
+      passe?.purge.incidents.length === 1 &&
+        passe.purge.incidents[0]!.includes(enPanne.application.id),
+      `le dossier en échec est nommé au bilan (${JSON.stringify(passe?.purge.incidents)})`,
+    );
+    const sainLu = await db.application.findUniqueOrThrow({ where: { id: sain.application.id } });
+    verifier(
+      sainLu.purgedAt !== null && !seau(SEAU_CONFIANCE).has(sain.cles[0]!),
+      "l'autre dossier échu est purgé, octets compris",
+    );
+    verifier(passe?.conservation !== undefined, "et les autres durées de conservation sont jouées");
+    const enPanneLu = await db.application.findUniqueOrThrow({
+      where: { id: enPanne.application.id },
+    });
+    const versionGardee = await db.documentVersion.findFirstOrThrow({
+      where: { document: { applicationId: enPanne.application.id } },
+    });
+    verifier(
+      enPanneLu.purgedAt === null && versionGardee.purgedAt === null,
+      "le dossier en échec n'est pas déclaré purgé, sa version non plus",
+    );
+    const reprise = await purgerLesPiecesEchues();
+    const repris = await db.application.findUniqueOrThrow({ where: { id: enPanne.application.id } });
+    verifier(
+      reprise.incidents.length === 0 && repris.purgedAt !== null,
+      `la passe suivante le purge (${JSON.stringify(reprise.incidents)})`,
+    );
   }
 
 } finally {

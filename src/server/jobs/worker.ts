@@ -15,6 +15,7 @@ import { passeDeRetention } from "./retention";
 import { rendreLesReservationsDeRedactionEchues } from "@/server/acces/quota";
 import { depublierLesFichesEchues } from "./veille";
 import { declasserLesPiecesEchues } from "./peremption";
+import { echecDeLaPasse } from "./incident";
 import { envoyerLesRappels } from "./rappels";
 import { relancerLesDepots } from "./suivi-depot";
 import { reconcilierSansRecouvrement } from "./reconciliation";
@@ -145,6 +146,10 @@ async function main() {
     console.info("[purge]", passe.purge);
     console.info("[conservation]", passe.conservation);
     if (passe.suppressions.reprises > 0) console.info("[suppression]", passe.suppressions);
+    // Le bilan est écrit, les autres dossiers sont purgés : la tâche
+    // échoue pour que la file rejoue et que l'échec se voie (S.251).
+    const echec = echecDeLaPasse("Purge non faite pour", passe.purge);
+    if (echec) throw new Error(echec);
   });
 
   await boss.work(JOBS.VEILLE_ECHEANCE, async () => {
@@ -157,11 +162,17 @@ async function main() {
   });
 
   await boss.work(JOBS.PEREMPTION_PIECES, async () => {
-    console.info("[peremption]", await declasserLesPiecesEchues());
+    const bilan = await declasserLesPiecesEchues();
+    console.info("[peremption]", bilan);
+    const echec = echecDeLaPasse("Péremption non traitée pour", bilan);
+    if (echec) throw new Error(echec);
   });
 
   await boss.work(JOBS.RAPPEL_ECHEANCIER, async () => {
-    console.info("[rappels]", await envoyerLesRappels());
+    const bilan = await envoyerLesRappels();
+    console.info("[rappels]", bilan);
+    const echec = echecDeLaPasse("Rappels non traités pour", bilan);
+    if (echec) throw new Error(echec);
   });
 
   await boss.work(JOBS.REPRISE_QUARANTAINE, async () => {

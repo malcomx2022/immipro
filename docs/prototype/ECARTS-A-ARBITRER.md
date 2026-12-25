@@ -14221,6 +14221,74 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.251 — purge, péremption et rappels ne s'arrêtent plus au premier échec
+
+**25/12/2026.** Lot demandé par le responsable (« Isoler les passes »),
+empilé sur S.250 (#382). Premier des trois mineurs laissés à décider en
+S.250 (revue du 21/12, § 4.3). INV-5, RG-07.4, WF-11.
+
+**Le défaut.** Les trois passes bouclaient sur leurs dossiers sans garde.
+Une écriture refusée par la base pour un seul dossier levait :
+
+- *purge* — tous les dossiers échus rangés après lui gardaient leurs
+  pièces au-delà de la durée annoncée (INV-5), et les autres durées de
+  conservation et les suppressions de compte, qui viennent ensuite dans la
+  même tâche, n'étaient pas jouées non plus ;
+- *péremption* — les pièces suivantes restaient « conformes », aucun
+  dossier n'était recalculé. Et le déclassement et son alerte étaient deux
+  écritures : l'alerte refusée, la pièce restait `EXPIREE` sans que le
+  candidat soit prévenu, et aucune passe ne la retrouvait (elles ne lisent
+  que `CONFORME`) ;
+- *rappels* — les candidats rangés après le dossier en échec restaient
+  sans rappel, cette heure-là et les suivantes.
+
+**La décision, prise sur le modèle qui existe.** Les passes de
+conservation, d'inactivité et de divergence isolent déjà chaque dossier,
+rendent des `incidents` nommés, et le worker fait échouer la tâche après
+avoir écrit le bilan, pour que la file rejoue et que l'échec se voie. Les
+trois passes suivent ce modèle, sans mécanisme nouveau :
+
+- chaque dossier dans son `try` ; l'échec devient `incidents` (identifiant
+  et cause), les autres dossiers sont traités ;
+- rien n'est marqué fait pour le dossier en échec : le dossier reste échu,
+  la pièce reste `CONFORME`, aucun rappel n'est réservé — la passe suivante
+  le reprend ;
+- la péremption déclasse et prévient dans une transaction, sur l'état lu
+  (`CONFORME`, même échéance) ;
+- le worker écrit le bilan puis lève (`echecDeLaPasse`).
+
+`causeDeLIncident` et `echecDeLaPasse` vivent dans
+`src/server/jobs/incident.ts`. Les trois passes plus anciennes gardent leur
+copie privée de `cause` : non touchées par ce lot.
+
+**Effet de bord voulu.** Une suppression de compte dont la purge échoue en
+base ne lève plus chez le candidat : elle reste « suppression demandée »,
+visible en B-03, et la tâche de nuit la reprend — le chemin déjà prévu
+pour une panne du stockage (RG-10.4).
+
+**Preuves.** Rouge avant, une panne de base posée par déclencheur sur un
+seul dossier : trois vérifications de `smoke:rappels`, quatre de
+`smoke:purge`, cinq de `smoke:publication` (péremption). Après :
+`npm run check` vert (244 fichiers, 4 645 tests), les trois fumées vertes,
+ainsi que `transitions`, `conservation`, `worker`, `balayage` et `depot`.
+Une garde existante (`tests/peremption.test.ts`) cherchait l'écriture de
+`EXPIREE` sous `db.document` seulement ; elle reconnaît aussi `tx.document`,
+attente inchangée.
+
+**Limites.**
+
+- Le rejeu par la file suit la configuration de pg-boss, non relue ici ;
+  la passe planifiée suivante reprend de toute façon.
+- Un recalcul de complétude qui échoue après le déclassement est nommé,
+  mais la passe suivante ne le rejoue pas (la pièce n'est plus
+  `CONFORME`). L'écran et le dépôt lisent la péremption du jour sans
+  l'attendre (C-16, S.188) ; le `PRET` stocké peut rester périmé jusqu'au
+  recalcul suivant.
+- La ligne `piece.purge` du journal garde son échec avalé (reste de S.249).
+- `purgerCeQuiEstEchu` (alertes, journal, sessions) n'est pas découpée :
+  quatre suppressions en masse, sans boucle par dossier.
+- Non éprouvé sur une panne réelle de production ; la panne est simulée.
+
 ## S.250 — mineurs de la revue de lancement : six corrigés, trois à décider
 
 **25/12/2026.** Lot demandé par le responsable (« Corriger les mineurs »),

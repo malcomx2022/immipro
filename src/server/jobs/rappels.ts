@@ -1,3 +1,4 @@
+import { causeDeLIncident } from "./incident";
 import { db } from "@/lib/db";
 import { envoyerRappelDEcheance } from "@/server/courrier";
 import { tenterUnCourrierReserve } from "./courrier-reserve";
@@ -92,6 +93,8 @@ export interface BilanDesRappels {
   doublons: number;
   /** Dossiers dont le candidat n'a pas encore atteint huit heures. */
   avantLHeure: number;
+  /** Dossiers ou courriers dont le traitement a échoué, nommés — S.251. */
+  incidents: string[];
 }
 
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
@@ -113,6 +116,7 @@ const bilanVide = (): BilanDesRappels => ({
   alertesSeules: 0,
   doublons: 0,
   avantLHeure: 0,
+  incidents: [],
 });
 
 const compter = (bilan: BilanDesRappels, etat: EtatDuCourrier | null): void => {
@@ -145,10 +149,7 @@ const tenterLeCourrier = (
  * passé, le courrier devient `NON_ENVOYE` : il ne partira plus, et la
  * notification reste là où elle était.
  */
-async function reprendreLesCourriers(
-  maintenant: Date,
-  bilan: BilanDesRappels,
-): Promise<void> {
+async function reprendreLesCourriers(maintenant: Date, bilan: BilanDesRappels): Promise<void> {
   const enAttente = await db.notification.findMany({
     where: { kind: "ECHEANCE", emailStatus: "EN_ATTENTE", dedupKey: { not: null } },
     select: {
@@ -172,31 +173,38 @@ async function reprendreLesCourriers(
   });
 
   for (const n of enAttente) {
-    const prefs = lirePreferences(n.user);
-    const jourDuRappel = n.dedupKey!.split(":").at(-1)!;
-    const jourCourant = momentDans(maintenant, prefs.fuseau).jour;
-    const toujoursVoulu =
-      prefs.actifs &&
-      prefs.email &&
-      n.user.deletionRequestedAt === null &&
-      n.application !== null &&
-      (ETATS_RAPPELABLES as readonly string[]).includes(n.application.status);
+    // Un courrier dont la reprise échoue reste `EN_ATTENTE` : l'heure
+    // suivante le retrouve, et les autres partent (S.251).
+    try {
+      const prefs = lirePreferences(n.user);
+      const jourDuRappel = n.dedupKey!.split(":").at(-1)!;
+      const jourCourant = momentDans(maintenant, prefs.fuseau).jour;
+      const toujoursVoulu =
+        prefs.actifs &&
+        prefs.email &&
+        n.user.deletionRequestedAt === null &&
+        n.application !== null &&
+        (ETATS_RAPPELABLES as readonly string[]).includes(n.application.status);
 
-    if (!toujoursVoulu || !repriseEncorePossible(n.emailAttempts, jourDuRappel, jourCourant)) {
-      const abandon = await db.notification.updateMany({
-        where: { id: n.id, emailStatus: "EN_ATTENTE" },
-        data: { emailStatus: "NON_ENVOYE" },
-      });
-      if (abandon.count > 0) bilan.sansCourrier += 1;
-      continue;
+      if (!toujoursVoulu || !repriseEncorePossible(n.emailAttempts, jourDuRappel, jourCourant)) {
+        const abandon = await db.notification.updateMany({
+          where: { id: n.id, emailStatus: "EN_ATTENTE" },
+          data: { emailStatus: "NON_ENVOYE" },
+        });
+        if (abandon.count > 0) bilan.sansCourrier += 1;
+        continue;
+      }
+      compter(
+        bilan,
+        await tenterLeCourrier(n, n.user.email, jourDuRappel, jourCourant, maintenant),
+      );
+    } catch (erreur) {
+      bilan.incidents.push(`courrier ${n.id} : ${causeDeLIncident(erreur)}`);
     }
-    compter(bilan, await tenterLeCourrier(n, n.user.email, jourDuRappel, jourCourant, maintenant));
   }
 }
 
-export async function envoyerLesRappels(
-  maintenant = new Date(),
-): Promise<BilanDesRappels> {
+export async function envoyerLesRappels(maintenant = new Date()): Promise<BilanDesRappels> {
   const bilan = bilanVide();
 
   // D'abord ce qui attend depuis l'heure précédente : un courrier en
@@ -253,82 +261,98 @@ export async function envoyerLesRappels(
   bilan.examines = dossiers.length;
 
   for (const dossier of dossiers) {
-    const prefs = lirePreferences(dossier.user);
-    const { jour, heure } = momentDans(maintenant, prefs.fuseau);
-    if (!heureDuRappelAtteinte(heure)) {
-      bilan.avantLHeure += 1;
-      continue;
-    }
-
-    const traitees = new Set(dossier.documents.map((d) => d.code));
-    const jourLocal = (instant: Date) => momentDans(instant, prefs.fuseau).jour;
-    const matiere: DossierARappeler = {
-      intitule: intitule(dossier.visaRule),
-      dernierRappelLe: dossier.lastReminderAt ? jourLocal(dossier.lastReminderAt) : null,
-      echeances: dossier.deadlines
-        .filter((e) => !traitees.has(e.code))
-        .map((e) => ({
-          code: e.code,
-          libelle: e.label,
-          date: iso(e.dueAt),
-          faite: e.doneAt !== null,
-          rappeleeLe: e.remindedAt ? jourLocal(e.remindedAt) : null,
-        })),
-    };
-
-    const rappel = rappelDuJour(matiere, jour, prefs.joursAvant);
-    if (!rappel) continue;
-
     /*
+      Un dossier qui échoue ne prive pas les autres de leur rappel —
+      revue du 21/12/2026, mineur, S.251. Un échec de base sur la
+      réservation d'un seul dossier levait, et tous les candidats rangés
+      après lui restaient sans rappel cette heure-là — et les suivantes,
+      tant que le même dossier échouait.
+
+      Rien n'est réservé pour le dossier en échec : la réservation est une
+      transaction. L'heure suivante le reprend, et la clé du jour garantit
+      qu'il ne reçoit pas deux rappels.
+    */
+    try {
+      const prefs = lirePreferences(dossier.user);
+      const { jour, heure } = momentDans(maintenant, prefs.fuseau);
+      if (!heureDuRappelAtteinte(heure)) {
+        bilan.avantLHeure += 1;
+        continue;
+      }
+
+      const traitees = new Set(dossier.documents.map((d) => d.code));
+      const jourLocal = (instant: Date) => momentDans(instant, prefs.fuseau).jour;
+      const matiere: DossierARappeler = {
+        intitule: intitule(dossier.visaRule),
+        dernierRappelLe: dossier.lastReminderAt ? jourLocal(dossier.lastReminderAt) : null,
+        echeances: dossier.deadlines
+          .filter((e) => !traitees.has(e.code))
+          .map((e) => ({
+            code: e.code,
+            libelle: e.label,
+            date: iso(e.dueAt),
+            faite: e.doneAt !== null,
+            rappeleeLe: e.remindedAt ? jourLocal(e.remindedAt) : null,
+          })),
+      };
+
+      const rappel = rappelDuJour(matiere, jour, prefs.joursAvant);
+      if (!rappel) continue;
+
+      /*
       La réservation : la notification, la marque des échéances portées et
       celle du dossier, d'un seul geste. La clé unique fait échouer la
       seconde passe du jour, quelle qu'elle soit — et rien de ce qu'elle
       aurait marqué ne l'est.
     */
-    const portees = rappel.echeances.map((e) => e.code);
-    let notification: { id: string; title: string; body: string; emailAttempts: number };
-    try {
-      [notification] = await db.$transaction([
-        db.notification.create({
-          data: {
-            userId: dossier.userId,
-            applicationId: dossier.id,
-            kind: "ECHEANCE",
-            title: rappel.objet,
-            body: rappel.corps,
-            dedupKey: cleDuRappel(dossier.id, jour),
-            emailStatus: prefs.email ? "EN_ATTENTE" : null,
-          },
-          select: { id: true, title: true, body: true, emailAttempts: true },
-        }),
-        db.deadline.updateMany({
-          where: { applicationId: dossier.id, code: { in: portees }, doneAt: null },
-          data: { remindedAt: maintenant },
-        }),
-        db.application.update({
-          where: { id: dossier.id },
-          data: { lastReminderAt: maintenant },
-        }),
-      ]);
-    } catch (erreur) {
-      if (estUnDoublon(erreur)) {
-        bilan.doublons += 1;
+      const portees = rappel.echeances.map((e) => e.code);
+      let notification: { id: string; title: string; body: string; emailAttempts: number };
+      try {
+        [notification] = await db.$transaction([
+          db.notification.create({
+            data: {
+              userId: dossier.userId,
+              applicationId: dossier.id,
+              kind: "ECHEANCE",
+              title: rappel.objet,
+              body: rappel.corps,
+              dedupKey: cleDuRappel(dossier.id, jour),
+              emailStatus: prefs.email ? "EN_ATTENTE" : null,
+            },
+            select: { id: true, title: true, body: true, emailAttempts: true },
+          }),
+          db.deadline.updateMany({
+            where: { applicationId: dossier.id, code: { in: portees }, doneAt: null },
+            data: { remindedAt: maintenant },
+          }),
+          db.application.update({
+            where: { id: dossier.id },
+            data: { lastReminderAt: maintenant },
+          }),
+        ]);
+      } catch (erreur) {
+        if (estUnDoublon(erreur)) {
+          bilan.doublons += 1;
+          continue;
+        }
+        bilan.incidents.push(`dossier ${dossier.id} : ${causeDeLIncident(erreur)}`);
         continue;
       }
-      throw erreur;
-    }
 
-    if (rappel.motif === "urgence") bilan.urgences += 1;
-    else bilan.hebdomadaires += 1;
+      if (rappel.motif === "urgence") bilan.urgences += 1;
+      else bilan.hebdomadaires += 1;
 
-    if (!prefs.email) {
-      bilan.alertesSeules += 1;
-      continue;
+      if (!prefs.email) {
+        bilan.alertesSeules += 1;
+        continue;
+      }
+      compter(
+        bilan,
+        await tenterLeCourrier(notification, dossier.user.email, jour, jour, maintenant),
+      );
+    } catch (erreur) {
+      bilan.incidents.push(`dossier ${dossier.id} : ${causeDeLIncident(erreur)}`);
     }
-    compter(
-      bilan,
-      await tenterLeCourrier(notification, dossier.user.email, jour, jour, maintenant),
-    );
   }
 
   return bilan;

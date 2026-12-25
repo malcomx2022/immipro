@@ -190,6 +190,26 @@ async function dossierAvec(
   return { user, application };
 }
 
+/**
+ * Une panne de base sur les lignes d'un seul dossier, le temps d'un
+ * scénario — S.251. Rend de quoi la lever.
+ */
+const panneEnBase = async (
+  table: string,
+  moment: "INSERT" | "UPDATE",
+  condition: string,
+): Promise<() => Promise<void>> => {
+  await db.$executeRawUnsafe(
+    `CREATE OR REPLACE FUNCTION fumee_panne_s251() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'panne de base (fumee)'; END $$ LANGUAGE plpgsql`,
+  );
+  await db.$executeRawUnsafe(
+    `CREATE TRIGGER fumee_s251 BEFORE ${moment} ON "${table}" FOR EACH ROW WHEN (${condition}) EXECUTE FUNCTION fumee_panne_s251()`,
+  );
+  return async () => {
+    await db.$executeRawUnsafe(`DROP TRIGGER fumee_s251 ON "${table}"`);
+  };
+};
+
 const courriersVers = (email: string) => recus.filter((r) => r.vers.includes(email));
 const notificationsDe = (userId: string) =>
   db.notification.findMany({ where: { userId, kind: "ECHEANCE" }, orderBy: { createdAt: "asc" } });
@@ -396,6 +416,47 @@ try {
       .then(() => false)
       .catch(() => true);
     verifier(delai, "un délai d'alerte hors de trois, sept, quatorze est refusé");
+  }
+
+  console.log("\nS.251 — un dossier en échec ne prive pas les autres de leur rappel");
+  {
+    recus.length = 0;
+    // Le premier lu est celui qui échoue : avant, la passe levait sur lui.
+    const enPanne = await dossierAvec([{ code: "test_langue", jours: -3 }]);
+    const sain = await dossierAvec([{ code: "test_langue", jours: -3 }]);
+    const lever = await panneEnBase(
+      "Notification",
+      "INSERT",
+      `NEW."applicationId" = '${enPanne.application.id}'`,
+    );
+    let tombee = false;
+    let bilan: Awaited<ReturnType<typeof envoyerLesRappels>> | null = null;
+    try {
+      bilan = await envoyerLesRappels(BASE);
+    } catch {
+      tombee = true;
+    } finally {
+      await lever();
+    }
+    verifier(!tombee, "la passe va à son terme");
+    verifier(
+      bilan?.incidents.length === 1 && bilan.incidents[0]!.includes(enPanne.application.id),
+      `le dossier en échec est nommé au bilan (${JSON.stringify(bilan?.incidents)})`,
+    );
+    verifier(courriersVers(sain.user.email).length === 1, "l'autre candidat reçoit son rappel");
+    const pasReserve = await db.application.findUniqueOrThrow({
+      where: { id: enPanne.application.id },
+    });
+    verifier(
+      pasReserve.lastReminderAt === null && (await notificationsDe(enPanne.user.id)).length === 0,
+      "rien n'est réservé pour le dossier en échec",
+    );
+    const reprise = await envoyerLesRappels(heures(1));
+    verifier(
+      reprise.incidents.length === 0 && courriersVers(enPanne.user.email).length === 1,
+      "la passe suivante lui envoie son rappel",
+    );
+    verifier(courriersVers(sain.user.email).length === 1, "et l'autre n'en reçoit pas un second");
   }
 } finally {
   await db.$disconnect().catch(() => undefined);

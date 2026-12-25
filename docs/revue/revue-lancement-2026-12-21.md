@@ -123,6 +123,11 @@ passes qui s'arrêtent au premier échec de base, le dossier suspendu déjà
 purgé, l'en-tête public d'un candidat connecté. Lire le registre, entrée
 S.250.
 
+**Les passes isolées en S.251** (25/12) : purge, péremption et rappels
+traitent les autres dossiers quand l'un échoue, le nomment au bilan, et la
+tâche échoue pour être rejouée. Restent à décider : le dossier suspendu
+déjà purgé, l'en-tête public d'un candidat connecté.
+
 Zones relues **sans défaut confirmé** : gardes de rôle et second facteur
 des 38 routes d'administration ; propriété des routes candidates ;
 signature et idempotence des webhooks ; débit et rendu du quota (INV-6) ;

@@ -77,6 +77,22 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.251 — purge, péremption et rappels isolent leurs dossiers — 25/12/2026
+
+Lot demandé par le responsable (« Isoler les passes »), empilé sur S.250
+(#382). Une écriture refusée pour un seul dossier arrêtait la passe : les
+dossiers échus suivants gardaient leurs pièces (INV-5), les pièces
+suivantes restaient « conformes », les candidats suivants sans rappel.
+Modèle des passes de conservation : chaque dossier dans son `try`,
+`incidents` nommés au bilan, rien de marqué fait pour le dossier en échec,
+et le worker écrit le bilan puis fait échouer la tâche
+(`jobs/incident.ts`). La péremption déclasse et prévient dans une
+transaction, sur l'état lu. Ne pas remettre de `throw` dans ces boucles,
+ne pas séparer le déclassement de son alerte. Rouge avant : douze
+vérifications de fumée (panne posée par déclencheur). Restes : recalcul
+échoué non rejoué, ligne `piece.purge` à échec avalé. Deux mineurs de
+S.250 restent à décider. Lire le registre, entrée S.251.
+
 ### S.250 — mineurs de la revue : six corrigés, trois à décider — 25/12/2026
 
 Lot demandé par le responsable (« Corriger les mineurs »), empilé sur

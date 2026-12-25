@@ -1,3 +1,4 @@
+import { causeDeLIncident } from "./incident";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { decalerDeMois } from "@/domain/format/mois";
@@ -90,6 +91,12 @@ export interface Bilan {
    * un doute bloque la purge jusqu'à décision.
    */
   objetsReserves: number;
+  /**
+   * Les dossiers dont l'écriture en base a échoué — S.251. Nommés, avec la
+   * cause : le dossier reste échu, la passe suivante le reprend, et les
+   * autres dossiers de la passe ont été traités.
+   */
+  incidents: string[];
 }
 
 /**
@@ -219,98 +226,112 @@ export async function purgerLesPiecesEchues(
     dossiersIncomplets: 0,
     objetsSousLePrefixe: 0,
     objetsReserves: 0,
+    incidents: [],
   };
 
   for (const dossier of dossiers) {
-    const versions = dossier.documents.flatMap((d) => d.versions);
-
     /*
+      Un dossier qui échoue ne fait pas tomber les autres — revue du
+      21/12/2026, mineur, S.251. L'écriture d'un seul dossier refusée par
+      la base arrêtait la passe : tous les dossiers échus qui le suivaient
+      gardaient leurs pièces au-delà de la durée annoncée (INV-5), et les
+      durées de conservation et les suppressions de compte, qui viennent
+      après dans la même tâche, n'étaient pas jouées non plus.
+
+      Le dossier en échec reste échu : rien n'est marqué purgé. Ses objets
+      déjà partis du stockage ne posent pas de difficulté à la reprise —
+      supprimer une clé absente réussit.
+    */
+    try {
+      const versions = dossier.documents.flatMap((d) => d.versions);
+
+      /*
       Les versions dont l'objet a résisté. Elles ne seront pas purgées :
       effacer leur clé rendrait le fichier introuvable tout en le
       laissant dans le stockage, ce qui est la pire des deux issues.
     */
-    const resistent = new Set<string>();
+      const resistent = new Set<string>();
 
-    for (const version of versions) {
-      if (!version.objectKey) continue;
-      try {
-        // Une clé absente ne lève pas — `DELETE` rend 204. Ce qui passe
-        // par le `catch` est une panne, et rien d'autre. Les deux zones :
-        // une pièce jamais sortie de quarantaine y a encore ses octets.
-        await supprimerPartout(version.objectKey);
-        bilan.objetsSupprimes += 1;
-      } catch {
-        resistent.add(version.id);
-        bilan.objetsEnEchec += 1;
+      for (const version of versions) {
+        if (!version.objectKey) continue;
+        try {
+          // Une clé absente ne lève pas — `DELETE` rend 204. Ce qui passe
+          // par le `catch` est une panne, et rien d'autre. Les deux zones :
+          // une pièce jamais sortie de quarantaine y a encore ses octets.
+          await supprimerPartout(version.objectKey);
+          bilan.objetsSupprimes += 1;
+        } catch {
+          resistent.add(version.id);
+          bilan.objetsEnEchec += 1;
+        }
       }
-    }
 
-    /*
+      /*
       Les versions parties, le préfixe — seulement si rien n'a résisté :
       une version gardée a encore son objet sous ce préfixe, et le vider
       la rendrait introuvable. Un refus ici laisse le dossier échu, comme
       un objet de version : la passe suivante reprend le préfixe.
     */
-    let prefixe: { supprimes: number; reserves: number } | null = null;
-    if (resistent.size === 0) {
-      try {
-        prefixe = await viderLePrefixe(dossier.id);
-        bilan.objetsSousLePrefixe += prefixe.supprimes;
-        bilan.objetsReserves += prefixe.reserves;
-      } catch {
-        bilan.objetsEnEchec += 1;
+      let prefixe: { supprimes: number; reserves: number } | null = null;
+      if (resistent.size === 0) {
+        try {
+          prefixe = await viderLePrefixe(dossier.id);
+          bilan.objetsSousLePrefixe += prefixe.supprimes;
+          bilan.objetsReserves += prefixe.reserves;
+        } catch {
+          bilan.objetsEnEchec += 1;
+        }
       }
-    }
-    const reserve = (prefixe?.reserves ?? 0) > 0;
+      const reserve = (prefixe?.reserves ?? 0) > 0;
 
-    const purgeables = versions.filter((v) => !resistent.has(v.id));
-    /*
+      const purgeables = versions.filter((v) => !resistent.has(v.id));
+      /*
       Un document n'est « purgé » que si plus rien de lui ne reste à
       purger. Ses réponses d'entretien partent avec lui : les effacer
       pendant qu'une de ses versions survit ferait une purge à moitié
       faite, qu'aucun compteur ne distinguerait d'une purge entière.
     */
-    const documentsEntiers = dossier.documents.filter((d) =>
-      d.versions.every((v) => !resistent.has(v.id)),
-    );
-    const complet = resistent.size === 0 && prefixe !== null && !reserve;
+      const documentsEntiers = dossier.documents.filter((d) =>
+        d.versions.every((v) => !resistent.has(v.id)),
+      );
+      const complet = resistent.size === 0 && prefixe !== null && !reserve;
 
-    await db.$transaction([
-      db.documentVersion.updateMany({
-        where: { id: { in: purgeables.map((v) => v.id) } },
-        // Le contenu s'en va, la trace reste : `objectKey` et `body` à nul,
-        // `purgedAt` daté. Une contrainte de la base refuse une version
-        // marquée purgée qui garderait sa clé.
-        data: { objectKey: null, body: null, changeNote: null, purgedAt: maintenant },
-      }),
-      ...effacerLesDerives(
-        purgeables.map((v) => v.id),
-        documentsEntiers.map((d) => d.id),
-      ),
-      db.document.updateMany({
-        where: { id: { in: documentsEntiers.map((d) => d.id) } },
-        data: { status: "PURGEE" },
-      }),
-      /*
+      await db.$transaction([
+        db.documentVersion.updateMany({
+          where: { id: { in: purgeables.map((v) => v.id) } },
+          // Le contenu s'en va, la trace reste : `objectKey` et `body` à nul,
+          // `purgedAt` daté. Une contrainte de la base refuse une version
+          // marquée purgée qui garderait sa clé.
+          data: { objectKey: null, body: null, changeNote: null, purgedAt: maintenant },
+        }),
+        ...effacerLesDerives(
+          purgeables.map((v) => v.id),
+          documentsEntiers.map((d) => d.id),
+        ),
+        db.document.updateMany({
+          where: { id: { in: documentsEntiers.map((d) => d.id) } },
+          data: { status: "PURGEE" },
+        }),
+        /*
         Le dossier ne se déclare purgé que si tout est parti. Sinon il
         reste échu : il ressortira à la passe suivante, et
         `acheverLaSuppression` verra qu'une pièce n'a pas pu partir — ce
         qu'elle prévoyait déjà, sur un chemin que rien n'atteignait.
       */
-      ...(complet
-        ? [
-            db.application.update({
-              where: { id: dossier.id },
-        // Un brouillon qui n'a jamais figé de version de règle ne peut pas
-        // passer en ARCHIVE : INV-3 l'interdit en base, et la contrainte a
-        // raison — un dossier au-delà du brouillon sans version figée est
-        // une checklist qui n'est adossée à rien. Il reste donc brouillon,
-        // purgé. Le chemin n'existait pas tant que seule la clôture
-        // déclenchait la purge ; la suppression de compte, elle, purge
-        // aussi les brouillons (RG-10.4).
-              data: {
-                purgedAt: maintenant,
-                /*
+        ...(complet
+          ? [
+              db.application.update({
+                where: { id: dossier.id },
+                // Un brouillon qui n'a jamais figé de version de règle ne peut pas
+                // passer en ARCHIVE : INV-3 l'interdit en base, et la contrainte a
+                // raison — un dossier au-delà du brouillon sans version figée est
+                // une checklist qui n'est adossée à rien. Il reste donc brouillon,
+                // purgé. Le chemin n'existait pas tant que seule la clôture
+                // déclenchait la purge ; la suppression de compte, elle, purge
+                // aussi les brouillons (RG-10.4).
+                data: {
+                  purgedAt: maintenant,
+                  /*
                   `miseEnEtat` et non `status` seul : RG-10.4 purge sur
                   demande **sans attendre l'échéance**, donc sur des
                   dossiers dans n'importe quel état — un dossier prêt
@@ -320,46 +341,49 @@ export async function purgerLesPiecesEchues(
                   base les croyant présents, `purgedAt` jamais posée, et la
                   passe du lendemain rejouant le même échec sans fin.
                 */
-                /*
+                  /*
                   Arbitrage S.78 : la purge efface des octets, pas un
                   dossier. Un dossier soumis ou suspendu garde son état —
                   il attend toujours un tiers, ou la plateforme. Seuls une
                   clôture, un abandon, et la suppression de compte
                   archivent.
                 */
-                ...(dossier.visaRuleId
-                  ? miseEnEtat(
-                      etatApresPurge(dossier.status, userId !== undefined),
-                      dossier,
-                      maintenant,
-                    )
-                  : {}),
-              },
-            }),
-          ]
-        : []),
-    ]);
+                  ...(dossier.visaRuleId
+                    ? miseEnEtat(
+                        etatApresPurge(dossier.status, userId !== undefined),
+                        dossier,
+                        maintenant,
+                      )
+                    : {}),
+                },
+              }),
+            ]
+          : []),
+      ]);
 
-    await journaliser({
-      acteurId,
-      action: "piece.purge",
-      cible: `application:${dossier.id}`,
-      motif: complet
-        ? "Purge automatique à l'échéance de rétention (INV-5)"
-        : reserve
-          ? "Purge partielle : un objet du dossier est désigné par la version d'un autre dossier (M1), décision requise (INV-5)"
-          : "Purge partielle : le stockage a refusé au moins un objet (INV-5)",
-      details: {
-        versions: purgeables.length,
-        enEchec: resistent.size,
-        sousLePrefixe: prefixe?.supprimes ?? 0,
-        reserves: prefixe?.reserves ?? 0,
-      },
-    }).catch(() => undefined);
+      await journaliser({
+        acteurId,
+        action: "piece.purge",
+        cible: `application:${dossier.id}`,
+        motif: complet
+          ? "Purge automatique à l'échéance de rétention (INV-5)"
+          : reserve
+            ? "Purge partielle : un objet du dossier est désigné par la version d'un autre dossier (M1), décision requise (INV-5)"
+            : "Purge partielle : le stockage a refusé au moins un objet (INV-5)",
+        details: {
+          versions: purgeables.length,
+          enEchec: resistent.size,
+          sousLePrefixe: prefixe?.supprimes ?? 0,
+          reserves: prefixe?.reserves ?? 0,
+        },
+      }).catch(() => undefined);
 
-    if (complet) bilan.dossiers += 1;
-    else bilan.dossiersIncomplets += 1;
-    bilan.versions += purgeables.length;
+      if (complet) bilan.dossiers += 1;
+      else bilan.dossiersIncomplets += 1;
+      bilan.versions += purgeables.length;
+    } catch (erreur) {
+      bilan.incidents.push(`${dossier.id} : ${causeDeLIncident(erreur)}`);
+    }
   }
 
   return bilan;
@@ -438,9 +462,7 @@ export function echeanceEnAnnees(annees: number, maintenant: Date): Date {
   return limite;
 }
 
-export async function purgerCeQuiEstEchu(
-  maintenant = new Date(),
-): Promise<BilanConservation> {
+export async function purgerCeQuiEstEchu(maintenant = new Date()): Promise<BilanConservation> {
   const alertes = await db.notification.deleteMany({
     where: { createdAt: { lt: echeanceEnMois(CONSERVATION_MOIS, maintenant) } },
   });
@@ -460,7 +482,11 @@ export async function purgerCeQuiEstEchu(
    */
   const audit = await db.auditLog.deleteMany({
     where: {
-      createdAt: { lt: new Date(echeanceEnAnnees(CONSERVATION_ANNEES, maintenant).getTime() - MARGE_DU_JOURNAL_MS) },
+      createdAt: {
+        lt: new Date(
+          echeanceEnAnnees(CONSERVATION_ANNEES, maintenant).getTime() - MARGE_DU_JOURNAL_MS,
+        ),
+      },
     },
   });
 
