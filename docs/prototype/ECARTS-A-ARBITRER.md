@@ -14221,6 +14221,58 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.253 — l'en-tête public ramène un compte connecté à son espace
+
+**25/12/2026.** Lot demandé par le responsable (« Corriger l'en-tête »),
+empilé sur S.252 (#382). Dernier des trois mineurs laissés à décider en
+S.250 (revue du 21/12, § 4.3). Gabarit acquisition (DOC-12), S.211.
+
+**Le défaut.** Sur toute page publique, la barre haute n'offrait que
+« Connexion » et « Créer un compte », connecté ou non. Un candidat revenu
+lire un guide n'avait aucun lien vers son espace, et « Connexion » lui
+rouvrait le formulaire : `/connexion` ne redirige pas un compte déjà
+connecté. (En S.250, ce registre disait que ce lien « mène déjà un compte
+connecté à son espace » : c'était faux, et c'est corrigé ici.)
+
+**La décision.** Connecté, les deux accès cèdent la place à « Mon
+espace », dans la barre et dans le menu mobile. L'adresse est celle
+d'une connexion sans suite (`espaceDuCompte`, sur
+`destinationApresConnexion`) : back-office pour un compte interne,
+tableau de bord pour un candidat, vérification tant que l'adresse n'est
+pas confirmée.
+
+**Pourquoi la barre ne lit pas la session.** Le gabarit public sert des
+pages en cache (guides, articles, tarifs). Lire le cookie dans le gabarit
+les rendrait toutes dynamiques. La barre rendue par le serveur reste donc
+celle du visiteur ; `AccesAuCompte` demande l'espace après l'affichage à
+`GET /api/comptes/session` — publique, sous la limite de lecture, et
+muette sur le compte : une adresse interne ou `null`, ni adresse email, ni
+rôle, ni identifiant. La barre et le menu partagent une requête.
+
+**États.** Chargement : la barre du visiteur, sans saut pour lui. Erreur
+ou hors ligne : la barre du visiteur reste, rien n'est retiré sur un
+doute. Une adresse qui n'est pas de ce site n'est pas suivie
+(`cheminInterne`).
+
+**Preuves.** Rouge avant : huit des onze tests nouveaux
+(`tests/ui/entete-connecte.test.tsx`, `tests/session-lue.test.ts`). Après :
+`npm run check` vert (247 fichiers, 4 659 tests), les tests existants du
+gabarit inchangés et verts, `npm run build` vert.
+
+**Limites.**
+
+- Pour un compte connecté, la barre affiche un instant les accès du
+  visiteur avant de basculer : c'est le prix du cache gardé.
+- Après une connexion ou une déconnexion sans changer de gabarit, la
+  barre déjà montée ne se relit pas ; les deux gestes quittent le gabarit
+  public (S.211, S.212), donc le cas ne se présente pas aujourd'hui.
+- Une requête de plus par affichage du gabarit public.
+- Aucun parcours Playwright ne clique « Mon espace » ; les parcours
+  existants cliquent « Connexion » sans session, ce qui reste vrai. Non
+  éprouvé en navigateur.
+- `/connexion` ne redirige toujours pas un compte connecté : hors de ce
+  lot.
+
 ## S.252 — une suppression de compte emporte la pièce redéposée sur un dossier suspendu déjà purgé
 
 **25/12/2026.** Lot demandé par le responsable (« Corriger le dossier

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { AccesAuCompte } from "./AccesAuCompte";
 import { LienDeNavigation } from "./LienDeNavigation";
 import { MenuPublic } from "./MenuPublic";
 
@@ -60,18 +61,8 @@ export function Header({ className }: HeaderProps) {
       </nav>
 
       <div className="flex items-center gap-3">
-        <Link
-          href="/connexion"
-          className="flex min-h-touch items-center rounded-md px-3.5 text-14 font-semibold text-ink-900 hover:bg-ink-100"
-        >
-          Connexion
-        </Link>
-        <Link
-          href="/inscription"
-          className="hidden min-h-touch items-center rounded-md border border-ink-300 px-5 text-14 font-semibold text-ink-900 hover:bg-ink-100 md:flex"
-        >
-          Créer un compte
-        </Link>
+        {/* « Connexion » et « Créer un compte », ou « Mon espace » (S.253). */}
+        <AccesAuCompte />
         {/* Sous 768 px, la navigation et l'inscription passent dans un menu
             (M13, D-18). Les liens sont ceux d'ici : une seule liste. */}
         <MenuPublic liens={NAVIGATION} />

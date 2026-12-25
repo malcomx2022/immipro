@@ -133,6 +133,10 @@ suppression de compte emporte la pièce redéposée, et le compte n'est
 anonymisé qu'ensuite. Reste à décider : l'en-tête public d'un candidat
 connecté.
 
+**L'en-tête public corrigé en S.253** (25/12) : connecté, « Mon espace »
+remplace « Connexion » et « Créer un compte ». Les neuf mineurs de cette
+section sont traités.
+
 Zones relues **sans défaut confirmé** : gardes de rôle et second facteur
 des 38 routes d'administration ; propriété des routes candidates ;
 signature et idempotence des webhooks ; débit et rendu du quota (INV-6) ;

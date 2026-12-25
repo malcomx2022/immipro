@@ -6,6 +6,7 @@ import { useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { LienBouton } from "@/components/ui/LienBouton";
+import { useEspaceDuCompte } from "./espace";
 import { LienDeNavigation } from "./LienDeNavigation";
 
 /**
@@ -35,6 +36,8 @@ export interface LienDuMenu {
 
 export function MenuPublic({ liens }: { liens: readonly LienDuMenu[] }) {
   const chemin = usePathname();
+  // Connecté, le menu mène à l'espace plutôt qu'à l'inscription (S.253).
+  const espace = useEspaceDuCompte();
   const [ouvert, setOuvert] = useState(false);
   // Une navigation ferme le menu, y compris par le bouton retour. Le
   // chemin vu au rendu précédent est retenu et comparé pendant le rendu,
@@ -71,16 +74,24 @@ export function MenuPublic({ liens }: { liens: readonly LienDuMenu[] }) {
             </LienDeNavigation>
           ))}
         </nav>
-        <LienBouton href="/inscription" pleineLargeur onClick={fermer}>
-          Créer un compte
-        </LienBouton>
-        <Link
-          href="/connexion"
-          onClick={fermer}
-          className="flex min-h-touch items-center justify-center text-14 font-semibold text-ink-900"
-        >
-          Connexion
-        </Link>
+        {espace ? (
+          <LienBouton href={espace} pleineLargeur onClick={fermer}>
+            Mon espace
+          </LienBouton>
+        ) : (
+          <>
+            <LienBouton href="/inscription" pleineLargeur onClick={fermer}>
+              Créer un compte
+            </LienBouton>
+            <Link
+              href="/connexion"
+              onClick={fermer}
+              className="flex min-h-touch items-center justify-center text-14 font-semibold text-ink-900"
+            >
+              Connexion
+            </Link>
+          </>
+        )}
         <Button variante="secondaire" pleineLargeur onClick={fermer}>
           Fermer le menu
         </Button>

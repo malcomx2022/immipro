@@ -77,6 +77,21 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.253 — l'en-tête public ramène à l'espace — 25/12/2026
+
+Lot demandé par le responsable (« Corriger l'en-tête »), empilé sur S.252
+(#382). Dernier mineur de la revue du 21/12. Connecté, la barre publique
+n'offrait que « Connexion » et « Créer un compte », et « Connexion »
+rouvrait le formulaire. `AccesAuCompte` les remplace par « Mon espace »
+(barre et menu mobile), à l'adresse d'`espaceDuCompte`. Le gabarit public
+ne lit pas la session — ses pages en cache le restent — : l'espace est
+demandé après l'affichage à `GET /api/comptes/session`, publique, qui ne
+rend qu'une adresse interne ou `null`. Ne pas lire le cookie dans le
+gabarit public, ne rien faire rendre d'autre à cette route. Échec ou hors
+ligne : barre du visiteur. Rouge avant : huit tests. Bref affichage des
+accès du visiteur avant la bascule. Non éprouvé en navigateur. Lire le
+registre, entrée S.253.
+
 ### S.252 — la suppression de compte emporte la pièce redéposée — 25/12/2026
 
 Lot demandé par le responsable (« Corriger le dossier suspendu déjà
