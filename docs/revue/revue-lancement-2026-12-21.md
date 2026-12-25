@@ -91,7 +91,7 @@ confirmer avant correction.
 | R-8 | B-08 « Publier » publie le texte **en base**, pas celui de l'écran : une correction saisie et non enregistrée s'affiche « Publié » sans être en ligne | **Corrigé en S.242** | « Publier » enregistre d'abord ; un enregistrement refusé ne publie rien |
 | R-9 | Un relevé « À jour » fait d'un tiers le « rédacteur » d'un brouillon qu'il n'a pas écrit ; WF-14 § 4 se contourne et le journal nomme le mauvais rédacteur | **Corrigé en S.243** | Le relevé garde le rédacteur d'un brouillon jamais publié et se journalise |
 | R-10 | `recalculerCompletude` réécrit l'état lu sans condition : un dépôt ou une clôture déclarés entre la lecture et l'écriture peuvent être défaits | **Corrigé en S.244** | Écriture conditionnée à l'état lu ; devancé, le recalcul relit |
-| R-11 | Les passes de conservation et d'inactivité écrivent sur une lecture périmée : une purge reste programmée après « l'instruction continue » | Rapporté | Écritures conditionnelles |
+| R-11 | Les passes de conservation et d'inactivité écrivent sur une lecture périmée : une purge reste programmée après « l'instruction continue » | **Corrigé en S.245** | Écritures conditionnées à l'état lu ; devancée, la passe n'écrit ni purge ni notification |
 | R-12 | Le journal d'audit lit 200 lignes puis filtre dans le navigateur, sans dire qu'il tronque ; l'export, lui, n'est pas plafonné | Rapporté | Filtrer en base ou afficher le plafond |
 | R-13 | La feuille de divergence affiche « source : référentiel ImmiPro » et la date de création de la ligne, pas la source ni la vérification de la règle (INV-8) | Rapporté | Passer `sourceUrl` et `verifiedAt` |
 

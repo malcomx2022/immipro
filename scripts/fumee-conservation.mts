@@ -55,6 +55,12 @@ async function surLAdministration(texte: string): Promise<void> {
    quitte la machine. */
 const recus: string[] = [];
 const differees = new Set<string>();
+/*
+  R-11 (S.245) : ce que le candidat fait **pendant** que son courrier part.
+  La passe lit les dossiers, envoie, puis écrit ; le geste est joué ici,
+  entre l'envoi et l'écriture, une seule fois par adresse.
+*/
+const pendantLaLivraison = new Map<string, () => Promise<unknown>>();
 const smtp = new SMTPServer({
   disabledCommands: ["AUTH", "STARTTLS"],
   authOptional: true,
@@ -66,7 +72,15 @@ const smtp = new SMTPServer({
         return fini(new Error("451 boîte momentanément indisponible"));
       }
       recus.push(...vers);
-      fini();
+      const gestes = vers.flatMap((a) => {
+        const geste = pendantLaLivraison.get(a);
+        pendantLaLivraison.delete(a);
+        return geste ? [geste()] : [];
+      });
+      Promise.all(gestes).then(
+        () => fini(),
+        (e: unknown) => fini(e instanceof Error ? e : new Error(String(e))),
+      );
     });
   },
 });
@@ -432,6 +446,84 @@ try {
       .update({ where: { id: recente.id }, data: { reason: "réécrit" } })
       .then(() => "acceptée", () => "refusée");
     verifier(reecrite === "refusée", `une écriture ne se modifie pas (${reecrite})`);
+  }
+
+  console.log("\nR-11 — une réponse donnée pendant la passe n'est pas écrasée");
+  paysCourant = PAYS[1];
+  {
+    // « L'instruction continue », confirmée pendant que le préavis part.
+    const r = await regle(brute.rules);
+    const deposeLe = new Date("2028-01-31T10:00:00Z");
+    const { application, user } = await dossierPret(r.id, deposeLe);
+    await declarerLeDepot(application, {
+      deposeLe: deposeLe.toISOString().slice(0, 10),
+      maintenant: deposeLe,
+    });
+    await traiterLesDepots(new Date("2028-12-02T10:00:00Z"));
+    const passe = new Date("2029-01-05T10:00:00Z");
+    let confirmee = "non jouée";
+    pendantLaLivraison.set(user.email, async () => {
+      confirmee = await confirmerLInstruction(await etat(application.id), passe).then(
+        (c) => c.jusquAu.toISOString(),
+        (e: unknown) => `refusée (${String(codeDe(e))})`,
+      );
+    });
+    const bilan = await traiterLesDepots(passe);
+    const apres = await etat(application.id);
+    verifier(
+      confirmee === "2029-07-31T00:00:00.000Z",
+      `la confirmation est acceptée pendant l'envoi du préavis (${confirmee})`,
+    );
+    verifier(
+      apres.purgeDueAt === null,
+      `aucune purge ne reste programmée après « l'instruction continue » (${apres.purgeDueAt?.toISOString() ?? "aucune"})`,
+    );
+    verifier(
+      apres.retentionUntil?.toISOString() === "2029-07-31T00:00:00.000Z",
+      "la conservation prolongée reste celle annoncée au candidat",
+    );
+    verifier(
+      (await db.notification.count({
+        where: { applicationId: application.id, kind: "CONSERVATION", createdAt: passe },
+      })) === 0,
+      "et aucun préavis n'est inscrit pour une purge qui n'aura pas lieu",
+    );
+    verifier(bilan.incidents.length === 0, `la passe ne signale aucun incident (${bilan.incidents.join(" ; ")})`);
+    const purge = await purgerLesPiecesEchues(new Date("2029-02-05T10:00:01Z"));
+    verifier(
+      (await vivantes(application.id)) > 0,
+      `les pièces sont toujours là un mois plus tard (${purge.dossiers} dossier(s) purgé(s) ailleurs)`,
+    );
+  }
+  {
+    // Une divergence arbitrée pendant que l'avertissement de suspension part.
+    // Dans le passé réel : l'arbitrage se date à l'horloge du serveur, et
+    // la base refuse une décision antérieure à son alerte.
+    const suspenduLe = new Date("2026-01-15T09:00:00Z");
+    const v1 = await regle(brute.rules);
+    const perdue = CONDITIONS.find((c) => c.bloquant)!;
+    const v2 = await regle({
+      ...(brute.rules as object),
+      conditions: CONDITIONS.filter((c) => c.code !== perdue.code),
+    });
+    const { application, user } = await dossierPret(v1.id, suspenduLe);
+    await propagerLaPublication(v2.id, suspenduLe);
+    const suspendu = await etat(application.id);
+    if (suspendu.status !== "SUSPENDU") throw new Error(`fixture R-11 : ${suspendu.status}`);
+    const divergence = (await db.ruleMigration.findFirst({
+      where: { applicationId: application.id },
+    }))!;
+    pendantLaLivraison.set(user.email, () =>
+      arbitrerLaDivergence(suspendu, divergence.id, "CONSERVER"),
+    );
+    const bilan = await traiterLesSuspensions(decalerDeMois(suspenduLe, 11));
+    const apres = await etat(application.id);
+    verifier(apres.status !== "SUSPENDU", `l'arbitrage rendu pendant l'envoi tient (${apres.status})`);
+    verifier(
+      apres.purgeDueAt === null,
+      `aucune purge de suspension ne reste sur un dossier repris (${apres.purgeDueAt?.toISOString() ?? "aucune"})`,
+    );
+    verifier(bilan.incidents.length === 0, `la passe ne signale aucun incident (${bilan.incidents.join(" ; ")})`);
   }
 } catch (erreur) {
   console.error(erreur);

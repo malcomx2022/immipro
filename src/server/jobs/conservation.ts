@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { envoyerAvisDeConservation } from "@/server/courrier";
 import { suiteDeLEnvoi } from "@/domain/courrier/transport";
@@ -83,8 +84,9 @@ const notification = (
   dossier: { id: string; userId: string },
   avis: AvisDeConservation,
   maintenant: Date,
+  client: Pick<typeof db, "notification"> = db,
 ) =>
-  db.notification.create({
+  client.notification.create({
     data: {
       userId: dossier.userId,
       applicationId: dossier.id,
@@ -104,6 +106,30 @@ const notification = (
  * Les dossiers soumis — conservation douze mois après le dépôt déclaré,
  * prolongée par chaque confirmation.
  */
+/**
+ * Programme une purge **si le dossier est encore celui qui a été lu**, et
+ * n'écrit la notification qu'avec elle — R-11.
+ *
+ * Rend `false` quand le dossier a changé depuis la lecture : rien n'est
+ * alors écrit. Le courrier, lui, est déjà parti ; il annonce une
+ * suppression que la réponse du candidat a annulée, et c'est l'écran, qui
+ * lit la base, qui fait foi.
+ */
+async function programmerLaPurge(
+  encoreTelQueLu: Prisma.ApplicationWhereInput & { id: string },
+  data: { purgeDueAt: Date; purgedAt?: null },
+  dossier: { id: string; userId: string },
+  avis: AvisDeConservation,
+  maintenant: Date,
+): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const ecrit = await tx.application.updateMany({ where: encoreTelQueLu, data });
+    if (ecrit.count !== 1) return false;
+    await notification(dossier, avis, maintenant, tx);
+    return true;
+  });
+}
+
 export async function traiterLesDepots(maintenant: Date = new Date()): Promise<BilanDeConservation> {
   const dossiers = await db.application.findMany({
     where: {
@@ -166,16 +192,34 @@ export async function traiterLesDepots(maintenant: Date = new Date()): Promise<B
         bilan.courriersRetenus += 1;
         continue;
       }
-      await db.$transaction([
-        notification(dossier, avis, maintenant),
-        // Le dossier reste `SOUMIS` : la purge efface des octets, pas un
-        // dossier (`etatApresPurge`).
-        db.application.update({
-          where: { id: dossier.id },
-          data: { purgeDueAt: purgeLe },
-        }),
-      ]);
-      bilan.preavis += 1;
+      /*
+        Conditionnelle — R-11, revue du 21/12/2026. Le dossier a été lu en
+        tête de passe, et le courrier vient de partir : entre les deux, le
+        candidat a pu confirmer que l'instruction continue, ce qui prolonge
+        la conservation et annule toute purge annoncée. L'écriture portait
+        sur l'identifiant seul et reprogrammait la purge par-dessus sa
+        réponse — des pièces supprimées après un « l'instruction continue »
+        accepté. Elle n'a lieu que si le dossier est encore celui qui a été
+        lu : déposé, non purgé, sans purge annoncée, même fin de
+        conservation. Sinon rien n'est écrit, notification comprise.
+
+        Le dossier reste `SOUMIS` : la purge efface des octets, pas un
+        dossier (`etatApresPurge`).
+      */
+      const annonce = await programmerLaPurge(
+        {
+          id: dossier.id,
+          status: "SOUMIS",
+          purgedAt: null,
+          purgeDueAt: null,
+          retentionUntil: dossier.retentionUntil,
+        },
+        { purgeDueAt: purgeLe },
+        dossier,
+        avis,
+        maintenant,
+      );
+      if (annonce) bilan.preavis += 1;
     } catch (erreur) {
       incidents.push(`${dossier.id} : ${cause(erreur)}`);
     }
@@ -243,19 +287,28 @@ export async function traiterLesSuspensions(
         bilan.courriersRetenus += 1;
         continue;
       }
-      await db.$transaction([
-        notification(dossier, avis, maintenant),
-        db.application.update({
-          where: { id: dossier.id },
-          /*
-            `purgedAt` repart à nul quand des pièces ont été redéposées
-            après une première purge : la purge ne regarde que les
-            dossiers qui ne se disent pas purgés, et celui-ci ne l'est plus.
-          */
-          data: { purgeDueAt: purgeLe, purgedAt: null },
-        }),
-      ]);
-      bilan.avertissements += 1;
+      /*
+        Conditionnelle — R-11. Une divergence arbitrée pendant la passe
+        rend la main au candidat : le dossier n'est plus suspendu, et la
+        purge d'une suspension n'a plus d'objet. Même porte que la lecture.
+
+        `purgedAt` repart à nul quand des pièces ont été redéposées après
+        une première purge : la purge ne regarde que les dossiers qui ne se
+        disent pas purgés, et celui-ci ne l'est plus.
+      */
+      const annonce = await programmerLaPurge(
+        {
+          id: dossier.id,
+          status: "SUSPENDU",
+          suspendedAt: dossier.suspendedAt,
+          OR: [{ purgeDueAt: null }, { purgedAt: { not: null } }],
+        },
+        { purgeDueAt: purgeLe, purgedAt: null },
+        dossier,
+        avis,
+        maintenant,
+      );
+      if (annonce) bilan.avertissements += 1;
     } catch (erreur) {
       incidents.push(`${dossier.id} : ${cause(erreur)}`);
     }

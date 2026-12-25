@@ -14221,6 +14221,56 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.245 — R-11 : les passes de conservation et d'inactivité n'écrivent que sur l'état lu
+
+**Date** : 25/12/2026. **Demande** : le responsable (« Corriger R-11 »).
+**Base** : `740b513` (#380 fusionnée). **Rattachement** : WF-10, RG-10.1,
+RG-10.2, INV-5, arbitrage S.78.
+
+**Constat.** `traiterLesDepots`, `traiterLesSuspensions` et
+`traiterLesBrouillonsInactifs` lisent leurs dossiers en tête de passe, puis
+écrivent dossier par dossier, après un courrier pour les deux premières.
+L'écriture portait sur l'identifiant seul. Reproduit sur PostgreSQL réel :
+le candidat confirme « l'instruction continue » pendant que son préavis
+part ; la confirmation est acceptée (conservation prolongée de six mois,
+purge annulée), puis la passe repose `purgeDueAt` à trente jours, et la
+purge supprime ses pièces un mois plus tard. Même défaut sur une
+divergence arbitrée pendant l'avertissement de suspension : le dossier
+repris gardait une purge programmée. Côté inactivité, un dossier déposé ou
+clos pendant la passe repassait `ABANDONNE`.
+
+**Correction.** Les trois écritures passent par `updateMany` conditionné à
+ce qui a été lu. Préavis d'un dépôt : `SOUMIS`, non purgé, sans purge
+annoncée, même `retentionUntil`. Avertissement de suspension : `SUSPENDU`,
+même `suspendedAt`, et la porte de la lecture. Abandon : même `status`,
+non purgé. Devancée, la passe n'écrit rien, notification comprise
+(`programmerLaPurge` : écriture puis notification dans une transaction),
+et ne compte ni préavis ni abandon. Elle ne signale pas d'incident : le
+dossier a simplement changé, la passe suivante le relit.
+
+**Preuves.** `smoke:conservation` : neuf vérifications ajoutées, le geste
+du candidat étant joué par le serveur SMTP local entre l'envoi et
+l'écriture ; quatre rouges avant (purge programmée au 04/02/2029 après
+confirmation, préavis inscrit, pièces purgées, purge de suspension sur un
+dossier `PRET`), soixante vertes après. `tests/passes-sur-l-etat-lu.test.ts`,
+cinq tests, cinq rouges avant, dont une garde de source : aucune des deux
+passes n'écrit `application.update` sur l'identifiant seul. `npm run
+check` : 237 fichiers, 4 583 tests. `smoke:transitions` et `smoke:depot`
+rejouées sans échec. Aucun écran touché ; build et parcours navigateur
+non rejoués localement.
+
+**À ne pas faire.** Revenir à `application.update({ where: { id } })` dans
+ces passes ; inscrire la notification hors de la transaction de l'écriture.
+
+**Reste.** Le courrier part avant l'écriture (une coupure ne doit rien
+laisser derrière elle) : devancé, le candidat reçoit un préavis pour une
+suppression qui n'aura pas lieu ; l'écran, qui lit la base, dit la bonne
+date. La relance d'inactivité (courrier puis notification, sans écriture
+sur le dossier) n'est pas conditionnée : un dossier déposé pendant l'envoi
+garde une notification de relance, sans effet sur son état. Aucune
+migration, aucune donnée réécrite : les purges déjà programmées à tort en
+production, s'il y en a, ne sont pas recherchées par ce lot.
+
 ## S.244 — R-10 : le recalcul de complétude n'écrit que sur l'état lu
 
 **Date** : 24/12/2026. **Demande** : le responsable (« Corriger R-10 »).

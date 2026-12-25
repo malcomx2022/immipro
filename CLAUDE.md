@@ -77,6 +77,21 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.245 — R-11 : les passes n'écrivent que sur l'état lu — 25/12/2026
+
+Lot demandé par le responsable (« Corriger R-11 »). Base `740b513` (#380
+fusionnée). Les passes de conservation et d'inactivité lisaient leurs
+dossiers en tête, puis écrivaient sur l'identifiant seul : une purge
+restait programmée, et s'exécutait, après un « l'instruction continue »
+accepté pendant l'envoi du préavis ; un dossier repris gardait la purge de
+sa suspension ; un dossier déposé pendant la passe repassait `ABANDONNE`.
+Les trois écritures portent l'état lu (`updateMany`) ; devancée, la passe
+n'écrit ni purge ni notification. Rouge avant : quatre vérifications de
+`smoke:conservation`, cinq tests. Ne pas revenir à `application.update`
+sur l'identifiant dans ces passes. Reste : le préavis déjà parti annonce
+une suppression annulée, l'écran fait foi ; les purges programmées à tort
+avant ce lot ne sont pas recherchées. Lire le registre, entrée S.245.
+
 ### S.244 — R-10 : le recalcul de complétude n'écrit que sur l'état lu — 24/12/2026
 
 Lot demandé par le responsable (« Corriger R-10 »), empilé sur S.243
