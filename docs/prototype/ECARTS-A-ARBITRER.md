@@ -14221,6 +14221,62 @@ scénario. Rouge reproduit en local, puis vert ; les onze fumées suivantes de
 la porte passent en local. Aucune attente changée, aucune date réelle
 réécrite.
 
+## S.257 — le déploiement ne recrée la base qu'à la bascule
+
+**Date** : 26/12/2026. **Demande** : le responsable (« Chercher pourquoi
+PostgreSQL n'a pas été recréé », puis « Corriger le script »). **Base** :
+`2c965ca` (#384 fusionnée, en service). **Rattachement** : E9 (script de
+déploiement), M15, S.256.
+
+**Constat.** Au déploiement de S.256, le journal montrait `postgres`
+« Running » à chaque étape, sans « Recreate », alors que son image
+changeait. La base avait bien été recréée, mais ailleurs : `docker compose
+run` démarre les dépendances du service et recrée celles dont la
+définition a changé. La première commande jouée avec le compose reçu est
+la lecture de l'état des migrations (`run … app prisma migrate status`),
+dont la sortie est lue dans un fichier et jamais affichée. La base a donc
+changé d'image :
+
+- avant la sauvegarde que le script prend quand une migration attend ;
+- à des étapes dont les messages d'échec disent « rien n'a changé » ;
+- hors de la sonde et du retour arrière ;
+- sans une ligne au journal.
+
+**Reproduction.** Projet d'essai, vrai Docker (29.9.3, Compose 5.7.1), les
+deux empreintes PostgreSQL de S.256 : le premier `run` avec le nouveau
+compose affiche « Recreate », la base passe de 16.15 à 16.16 ; le second
+`run` et `up -d` affichent « Running ». C'est la suite de lignes du
+journal du VPS.
+
+**Correction.** Les trois `run` du script portent `--no-deps` : la base
+n'est recréée que par le `up -d` de la bascule, que la sonde vérifie
+(`"db":"up"`) et que le retour arrière défait avec le compose précédent.
+Sans dépendances, `run` ne relance plus une base arrêtée : l'étape 1 bis
+la relance telle qu'elle était, depuis le compose en service (le compose
+reçu sur un serveur neuf), ou arrête le déploiement avant toute migration.
+
+**Preuves.** Rouge avant : six tests de `tests/deployer.test.ts` (quatre
+nouveaux, deux dont le motif de ligne suit le drapeau) ; vert après, 22
+tests. Avec un vrai Docker : après trois `run --no-deps`, la base est
+toujours en 16.15 ; `up -d` la recrée en 16.16 ; le compose précédent la
+ramène en 16.15 ; arrêtée, `ps -q postgres` est vide et `up -d --wait
+postgres` la relance en 16.15. `npm run check` vert.
+
+**Fichiers de test modifiés, non créés par ce lot.** `tests/deployer.test.ts`
+(deux motifs `run --rm -T app` deviennent `run --no-deps --rm -T app`,
+plus stricts ; le faux `docker` répond à `ps -q postgres`) et
+`scripts/fumee-worker.mjs` (même motif).
+
+**Non éprouvé.** Le script entier n'a pas tourné contre un vrai Docker ni
+sur le VPS : sa première exécution réelle sera le prochain déploiement.
+`shellcheck` absent de la session ; la porte le joue. Le retour à l'image
+précédente a été essayé sur une base vide.
+
+**Restes.** `minio` n'est toujours ni sondé ni sauvegardé par le script
+(S.256). Un retour arrière entre versions majeures de PostgreSQL reste
+impossible par ce script. La version réellement en service sur le VPS
+n'a pas été lue.
+
 ## S.256 — images de base : PostgreSQL, Node et Garage repris de Dependabot
 
 **Date** : 25/12/2026. **Demande** : le responsable (« Reprendre les trois

@@ -107,6 +107,36 @@ compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" config --quiet ||
 compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" pull --quiet ||
   echouer "l'image $TAG_NOUVEAU n'a pas pu être tirée ; rien n'a changé."
 
+# ── 1 bis. La base tourne déjà, et personne n'y touche avant la bascule ─
+#
+# `docker compose run` démarre les dépendances du service et recrée celles
+# dont la définition a changé. Le 25/12/2026 (S.256), la lecture de l'état
+# des migrations ci-dessous, jouée avec le compose reçu, a recréé
+# `postgres` sur sa nouvelle image : avant la sauvegarde, à une étape qui
+# dit « rien n'a changé », hors du retour arrière, et sans une ligne au
+# journal, la sortie de cette commande étant lue et non affichée. Les trois
+# `run` portent donc `--no-deps` : la base n'est recréée que par le `up -d`
+# de la bascule, que la sonde vérifie et que le retour arrière défait.
+#
+# Sans dépendances, `run` ne relance plus une base arrêtée. Elle l'est ici,
+# telle qu'elle était : avec le compose en service, pas le compose reçu.
+# Sur un serveur neuf, il n'y a que le compose reçu, et rien à préserver.
+COMPOSE_DE_LA_BASE=$COMPOSE_NOUVEAU
+TAG_DE_LA_BASE=$TAG_NOUVEAU
+ORIGINE_DE_LA_BASE="le compose reçu (aucun compose en service)"
+if [[ -f "$COMPOSE_EN_SERVICE" ]]; then
+  COMPOSE_DE_LA_BASE=$COMPOSE_EN_SERVICE
+  TAG_DE_LA_BASE=${TAG_PRECEDENT:-$TAG_NOUVEAU}
+  ORIGINE_DE_LA_BASE="le compose en service"
+fi
+# La lecture ne dépend ni du compose ni du tag : `ps` suit le projet.
+BASE_EN_MARCHE=$(compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" ps -q postgres 2>/dev/null | head -n 1 || true)
+if [[ -z "$BASE_EN_MARCHE" ]]; then
+  dire "la base ne tourne pas : postgres est relancé depuis $ORIGINE_DE_LA_BASE"
+  compose "$COMPOSE_DE_LA_BASE" "$TAG_DE_LA_BASE" up -d --wait postgres ||
+    echouer "postgres ne démarre pas depuis $ORIGINE_DE_LA_BASE ; rien n'a été migré ni basculé. Inspecter « docker compose logs postgres »."
+fi
+
 # ── 2. Sauvegarder, si une migration attend ─────────────────────────
 #
 # La CLI Prisma s'appelle `prisma`, nom nu : c'est celle de l'image, à la
@@ -119,7 +149,7 @@ compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" pull --quiet ||
 # migrer la production avec une préversion, contre un schéma Prisma 6.
 JOURNAL_STATUT=$(mktemp)
 trap 'rm -f "$JOURNAL_STATUT"' EXIT
-if compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" run --rm -T app prisma migrate status >"$JOURNAL_STATUT" 2>&1; then
+if compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" run --no-deps --rm -T app prisma migrate status >"$JOURNAL_STATUT" 2>&1; then
   dire "aucune migration en attente"
 elif grep -q "not yet been applied" "$JOURNAL_STATUT"; then
   dire "une migration attend : sauvegarde préalable"
@@ -152,9 +182,9 @@ else
 fi
 
 # ── 3. Migrer, 4. vérifier les garde-fous — depuis la nouvelle image ─
-compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" run --rm -T app prisma migrate deploy ||
+compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" run --no-deps --rm -T app prisma migrate deploy ||
   echouer "la migration a échoué ; la version $TAG_PRECEDENT tourne toujours. La base peut être partiellement migrée : voir docs/exploitation/deploiement.md."
-compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" run --rm -T app node dist/verifier-garde-fous.mjs ||
+compose "$COMPOSE_NOUVEAU" "$TAG_NOUVEAU" run --no-deps --rm -T app node dist/verifier-garde-fous.mjs ||
   echouer "les garde-fous ne tiennent pas sur la base migrée ; la version $TAG_PRECEDENT tourne toujours, la bascule n'a pas eu lieu."
 
 # ── 5. Basculer, 6. sonder ──────────────────────────────────────────
