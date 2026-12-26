@@ -264,7 +264,7 @@ if (!argImage) {
     l'atteint échoue plus loin, sur la base absente (P1001).
   */
   const deployer = readFileSync(join(RACINE, "scripts/deployer.sh"), "utf8");
-  const commandesPrisma = [...deployer.matchAll(/run --rm -T app ((?:npx )?prisma migrate (?:status|deploy))\b/gu)].map(
+  const commandesPrisma = [...deployer.matchAll(/run --no-deps --rm -T app ((?:npx )?prisma migrate (?:status|deploy))\b/gu)].map(
     (m) => m[1],
   );
   verifier(commandesPrisma.length === 2, `deployer.sh appelle Prisma deux fois (${commandesPrisma.length})`);

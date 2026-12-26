@@ -77,6 +77,19 @@ Un message d'échec est toujours actionnable.
 
 ## Suivi du chantier fonctionnel — 09/10/2026
 
+### S.257 — le déploiement ne recrée la base qu'à la bascule — 26/12/2026
+
+Lot demandé par le responsable (« Corriger le script »). Base `2c965ca`
+(#384 fusionnée, en service). Au déploiement de S.256, `docker compose
+run`, qui recrée les dépendances dont la définition a changé, a recréé
+`postgres` dès la lecture de l'état des migrations : avant la sauvegarde,
+hors sonde et retour arrière, sans ligne au journal (sortie lue, non
+affichée). Les trois `run` de `deployer.sh` portent `--no-deps` ; une
+base arrêtée est relancée depuis le compose en service (étape 1 bis). Ne
+pas retirer `--no-deps`, ne pas relancer la base avec le compose reçu.
+Rouge avant : six tests ; séquence rejouée sur un vrai Docker. Le script
+entier n'a pas tourné sur le VPS. Lire le registre, entrée S.257.
+
 ### S.256 — images de base reprises de Dependabot — 25/12/2026
 
 Lot demandé par le responsable (« Reprendre les trois PR Dependabot

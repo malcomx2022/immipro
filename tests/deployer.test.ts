@@ -40,9 +40,11 @@ case "$args" in
   *"migrate deploy"*) exit "\${FAUX_MIGRATION_ECHOUE:-0}" ;;
   *"verifier-garde-fous"*) exit "\${FAUX_GARDES_ECHOUENT:-0}" ;;
   *" exec "*) echo "contenu-du-dump"; exit 0 ;;
+  *" up -d --wait postgres "*) exit "\${FAUX_BASE_NE_DEMARRE_PAS:-0}" ;;
   *" up "*) printf '%s' "$TAG" > "$etat/en-service"; exit 0 ;;
   *" restart "*) exit 0 ;;
   *" logs "*) echo "worker-1  | worker démarré"; exit 0 ;;
+  *" ps -q postgres "*) [[ "\${FAUX_BASE_ARRETEE:-}" == 1 ]] || echo id-postgres; exit 0 ;;
   *" ps -q clamav "*) [[ -n "\${FAUX_SANTE_CLAMAV:-}" ]] && echo id-clamav; exit 0 ;;
   *" ps -q antivirus "*) [[ -n "\${FAUX_SANTE_PASSERELLE:-}" ]] && echo id-antivirus; exit 0 ;;
 esac
@@ -255,13 +257,13 @@ describe("la CLI Prisma de l'image", () => {
     expect(lignes.filter((l) => /\bnpx\b/u.test(l))).toEqual([]);
     const appelsPrisma = lignes.filter((l) => /\bprisma migrate\b/u.test(l));
     expect(appelsPrisma).toHaveLength(2);
-    for (const l of appelsPrisma) expect(l).toMatch(/run --rm -T app prisma migrate (status|deploy)\b/u);
+    for (const l of appelsPrisma) expect(l).toMatch(/run --no-deps --rm -T app prisma migrate (status|deploy)\b/u);
   });
 
   it("les deux appels partent bien vers le conteneur app", () => {
     expect(deployer("bbbbbbb").code).toBe(0);
     const prisma = appels().filter((a) => /prisma/u.test(a));
-    expect(prisma.map((a) => a.replace(/^.* run --rm -T app /u, ""))).toEqual([
+    expect(prisma.map((a) => a.replace(/^.* run --no-deps --rm -T app /u, ""))).toEqual([
       "prisma migrate status",
       "prisma migrate deploy",
     ]);
@@ -324,5 +326,59 @@ describe("l'antivirus au démarrage", () => {
     const r = deployer("bbbbbbb");
     expect(r.code).toBe(0);
     expect(r.sortie).toMatch(/aucun antivirus dans ce compose : rien à attendre/u);
+  });
+});
+
+/**
+ * La base n'est recréée qu'à la bascule — S.257, constat du 25/12/2026.
+ *
+ * `docker compose run` démarre les dépendances du service, et recrée
+ * celles dont la définition a changé. Le 25/12, la lecture de l'état des
+ * migrations, jouée avec le compose reçu, a recréé `postgres` sur sa
+ * nouvelle image : avant la sauvegarde, à une étape qui dit « rien n'a
+ * changé », hors du retour arrière, et sans une ligne au journal (la
+ * sortie de cette commande est lue, pas affichée). Les commandes d'avant
+ * la bascule ne touchent plus aux dépendances.
+ */
+describe("avant la bascule, aucune commande ne touche à la base", () => {
+  const avantLaBascule = () => {
+    const tous = appels();
+    return tous.slice(0, tous.findIndex((a) => / up -d$/u.test(a)));
+  };
+
+  it("chaque `run` du script porte `--no-deps`", () => {
+    const lignes = readFileSync(SCRIPT, "utf8").split("\n").filter((l) => !/^\s*#/u.test(l));
+    const runs = lignes.filter((l) => /\brun --/u.test(l));
+    expect(runs).toHaveLength(3);
+    for (const l of runs) expect(l).toMatch(/ run --no-deps --rm -T app /u);
+  });
+
+  it("les trois commandes partent sans dépendances, et rien ne démarre avant la bascule", () => {
+    expect(deployer("bbbbbbb").code).toBe(0);
+    const runs = appels().filter((a) => / run /u.test(a));
+    expect(runs).toHaveLength(3);
+    for (const a of runs) expect(a).toMatch(/ run --no-deps --rm -T app /u);
+    expect(avantLaBascule().filter((a) => / up /u.test(a))).toEqual([]);
+  });
+
+  it("une base arrêtée est relancée telle qu'elle était, avec le compose en service", () => {
+    mkdirSync(join(dossier, ".deploiement", "arrivee"), { recursive: true });
+    writeFileSync(join(dossier, ".deploiement", "arrivee", "docker-compose.prod.yml"), "# compose reçu\n");
+    const r = deployer("bbbbbbb", { FAUX_BASE_ARRETEE: "1" });
+    expect(r.code, r.sortie).toBe(0);
+    expect(r.sortie).toMatch(/la base ne tourne pas : postgres est relancé depuis le compose en service/u);
+    const relance = appels().filter((a) => / up -d --wait postgres$/u.test(a));
+    expect(relance).toEqual(["TAG=aaaaaaa compose --project-directory . -f docker-compose.prod.yml up -d --wait postgres"]);
+    expect(appels().findIndex((a) => / up -d --wait postgres$/u.test(a))).toBeLessThan(
+      appels().findIndex((a) => /migrate status/u.test(a)),
+    );
+  });
+
+  it("une base qui ne se relance pas arrête le déploiement avant toute migration", () => {
+    const r = deployer("bbbbbbb", { FAUX_BASE_ARRETEE: "1", FAUX_BASE_NE_DEMARRE_PAS: "1" });
+    expect(r.code).toBe(1);
+    expect(r.sortie).toMatch(/postgres ne démarre pas .* rien n'a été migré ni basculé/u);
+    expect(appels().some((a) => /migrate|verifier-garde-fous/u.test(a))).toBe(false);
+    expect(enService()).toBe("aaaaaaa");
   });
 });
